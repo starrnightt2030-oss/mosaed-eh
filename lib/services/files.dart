@@ -20,7 +20,8 @@ Uint8List contactsToXlsx(List<Contact> contacts) {
   ].map((r) => '<row>${r.map(cell).join()}</row>').join();
   const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const rel =
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const pkg = 'http://schemas.openxmlformats.org/package/2006';
   const ct = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   final files = {
@@ -36,14 +37,20 @@ Uint8List contactsToXlsx(List<Contact> contacts) {
         '$head<worksheet xmlns="$main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols><col min="1" max="3" width="22" customWidth="1"/></cols><sheetData>$rows</sheetData></worksheet>',
   };
   final a = Archive();
-  files.forEach((name, text) => a.addFile(ArchiveFile.bytes(name, utf8.encode(text))));
+  files.forEach(
+    (name, text) => a.addFile(ArchiveFile.bytes(name, utf8.encode(text))),
+  );
   return Uint8List.fromList(ZipEncoder().encode(a));
 }
 
 Future<Uint8List> makeBackup(Repo repo) async {
   final a = Archive()
-    ..addFile(ArchiveFile.bytes('backup.json',
-        utf8.encode(jsonEncode({'version': 1, 'tables': await repo.dump()}))));
+    ..addFile(
+      ArchiveFile.bytes(
+        'backup.json',
+        utf8.encode(jsonEncode({'version': 1, 'tables': await repo.dump()})),
+      ),
+    );
   for (final name in await repo.usedImages()) {
     final f = repo.imageFile(name);
     if (await f.exists()) {

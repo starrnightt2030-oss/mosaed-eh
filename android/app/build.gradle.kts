@@ -50,6 +50,10 @@ android {
     buildTypes {
         release {
             // Without the release key, sign with the debug key so the app still builds.
+            // The code shrinker strips the start-up classes of ML Kit, and reading an
+            // image then fails in the release build only.
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName(if (keyProps.isEmpty()) "debug" else "release")
         }
     }

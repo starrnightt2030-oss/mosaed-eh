@@ -12,14 +12,15 @@ late Repo repo;
 late MessageSender sender;
 late ImageReader reader;
 
-Future<IsoCode> defaultCountry() async => IsoCode.values
-    .byName(await repo.setting('country') ?? IsoCode.EG.name);
+Future<IsoCode> defaultCountry() async =>
+    IsoCode.values.byName(await repo.setting('country') ?? IsoCode.EG.name);
 
 /// The chosen WhatsApp, or the other one when only that is installed.
 Future<WhatsAppApp?> whatsApp() async {
   final installed = await sender.installed();
-  final chosen = WhatsAppApp.values
-      .byName(await repo.setting('whatsapp') ?? WhatsAppApp.regular.name);
+  final chosen = WhatsAppApp.values.byName(
+    await repo.setting('whatsapp') ?? WhatsAppApp.regular.name,
+  );
   return installed.contains(chosen) ? chosen : installed.firstOrNull;
 }
 
@@ -29,12 +30,12 @@ class MosaedApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'مساعد ايه',
-        debugShowCheckedModeBanner: false,
-        theme: appTheme(),
-        locale: const Locale('ar'),
-        supportedLocales: const [Locale('ar')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: started ? const HomePage() : const SplashPage(),
-      );
+    title: 'مساعد ايه',
+    debugShowCheckedModeBanner: false,
+    theme: appTheme(),
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    home: started ? const HomePage() : const SplashPage(),
+  );
 }

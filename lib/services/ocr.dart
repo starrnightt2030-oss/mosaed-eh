@@ -12,7 +12,9 @@ class MlKitReader implements ImageReader {
   Future<List<OcrLine>> read(String path) async {
     final recognizer = TextRecognizer();
     try {
-      final result = await recognizer.processImage(InputImage.fromFilePath(path));
+      final result = await recognizer.processImage(
+        InputImage.fromFilePath(path),
+      );
       return [
         for (final b in result.blocks)
           for (final l in b.lines) OcrLine(l.text, l.boundingBox),

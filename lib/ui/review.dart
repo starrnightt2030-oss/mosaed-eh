@@ -13,13 +13,14 @@ import 'groups.dart';
 import 'theme.dart';
 
 class ReviewPage extends StatefulWidget {
-  const ReviewPage(
-      {super.key,
-      required this.found,
-      required this.country,
-      required this.existing,
-      required this.groupName,
-      this.groupId});
+  const ReviewPage({
+    super.key,
+    required this.found,
+    required this.country,
+    required this.existing,
+    required this.groupName,
+    this.groupId,
+  });
   final List<ReviewItem> found;
   final IsoCode country;
 
@@ -62,20 +63,25 @@ class _ReviewPageState extends State<ReviewPage> {
     super.dispose();
   }
 
-  int _count(NumberQuality q) => _items.where((i) => i.parsed.quality == q).length;
+  int _count(NumberQuality q) =>
+      _items.where((i) => i.parsed.quality == q).length;
 
   Map<String, String?> get _valid => {
-        for (final i in _items)
-          if (i.parsed.quality != NumberQuality.invalid &&
-              !widget.existing.contains(i.parsed.e164))
-            i.parsed.e164: i.parsed.iso?.name
-      };
+    for (final i in _items)
+      if (i.parsed.quality != NumberQuality.invalid &&
+          !widget.existing.contains(i.parsed.e164))
+        i.parsed.e164: i.parsed.iso?.name,
+  };
 
   Future<void> _save() async {
     final bad = _count(NumberQuality.invalid);
     if (bad > 0 &&
-        !await confirm(context, 'فيه ${numbers(bad)} لسه غلط',
-            'هحفظ الأرقام السليمة بس، والغلط مش هيتحفظ.', 'احفظ السليم')) {
+        !await confirm(
+          context,
+          'فيه ${numbers(bad)} لسه غلط',
+          'هحفظ الأرقام السليمة بس، والغلط مش هيتحفظ.',
+          'احفظ السليم',
+        )) {
       return;
     }
     if (!mounted || _saving) return;
@@ -88,14 +94,18 @@ class _ReviewPageState extends State<ReviewPage> {
   @override
   Widget build(BuildContext context) {
     final valid = _valid.length;
-    final review =
-        _count(NumberQuality.invalid) + _count(NumberQuality.check);
+    final review = _count(NumberQuality.invalid) + _count(NumberQuality.check);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (await confirm(context, 'تسيب الأرقام؟',
-                'الأرقام دي لسه ما اتحفظتش.', 'سيبها', danger: true) &&
+        if (await confirm(
+              context,
+              'تسيب الأرقام؟',
+              'الأرقام دي لسه ما اتحفظتش.',
+              'سيبها',
+              danger: true,
+            ) &&
             context.mounted) {
           Navigator.of(context).pop();
         }
@@ -104,20 +114,31 @@ class _ReviewPageState extends State<ReviewPage> {
         title: 'راجع الأرقام',
         subtitle: widget.groupName,
         bottom: BigButton(
-            valid == 0 ? 'مفيش أرقام جديدة تتحفظ' : 'احفظ ${numbers(valid)} في الجروب',
-            valid == 0 ? null : _save,
-            icon: 'check',
-            busy: _saving),
+          valid == 0
+              ? 'مفيش أرقام جديدة تتحفظ'
+              : 'احفظ ${numbers(valid)} في الجروب',
+          valid == 0 ? null : _save,
+          icon: 'check',
+          busy: _saving,
+        ),
         children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-                child: Stat(_count(NumberQuality.ok), 'رقم سليم',
-                    color: green, textColor: Colors.white)),
-            const SizedBox(width: 10),
-            Expanded(child: Stat(review, 'محتاج مراجعة', color: amber)),
-            const SizedBox(width: 10),
-            Expanded(child: Stat(_duplicates, 'مكرر واتشال')),
-          ]),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Stat(
+                  _count(NumberQuality.ok),
+                  'رقم سليم',
+                  color: green,
+                  textColor: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Stat(review, 'محتاج مراجعة', color: amber)),
+              const SizedBox(width: 10),
+              Expanded(child: Stat(_duplicates, 'مكرر واتشال')),
+            ],
+          ),
           const SizedBox(height: 12),
           for (final item in _items) ...[
             _ItemCard(
@@ -146,15 +167,16 @@ class _ReviewPageState extends State<ReviewPage> {
 }
 
 class _ItemCard extends StatefulWidget {
-  const _ItemCard(
-      {super.key,
-      required this.item,
-      required this.open,
-      required this.picture,
-      required this.onEdit,
-      required this.onOpen,
-      required this.onClose,
-      required this.onDelete});
+  const _ItemCard({
+    super.key,
+    required this.item,
+    required this.open,
+    required this.picture,
+    required this.onEdit,
+    required this.onOpen,
+    required this.onClose,
+    required this.onDelete,
+  });
   final ReviewItem item;
   final bool open;
   final Future<_Picture?> picture;
@@ -168,8 +190,9 @@ class _ItemCard extends StatefulWidget {
 }
 
 class _ItemCardState extends State<_ItemCard> {
-  late final _text =
-      TextEditingController(text: prettyPhone(widget.item.parsed.e164));
+  late final _text = TextEditingController(
+    text: prettyPhone(widget.item.parsed.e164),
+  );
 
   @override
   void dispose() {
@@ -185,22 +208,28 @@ class _ItemCardState extends State<_ItemCard> {
         onTap: widget.onOpen,
         radius: BorderRadius.circular(18),
         padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 6, 8),
-        child: Row(children: [
-          Container(
+        child: Row(
+          children: [
+            Container(
               width: 32,
               height: 32,
               alignment: Alignment.center,
               decoration: BoxDecoration(color: mint, borderRadius: arch(16, 9)),
-              child: ic('check', size: 19, color: green, w: 2.8)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Phone(p.e164),
-              Text(countryName(p.iso?.name), style: body(13, color: muted)),
-            ]),
-          ),
-          PlainIcon('edit', 'تعديل الرقم', widget.onOpen),
-        ]),
+              child: ic('check', size: 19, color: green, w: 2.8),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Phone(p.e164),
+                  Text(countryName(p.iso?.name), style: body(13, color: muted)),
+                ],
+              ),
+            ),
+            PlainIcon('edit', 'تعديل الرقم', widget.onOpen),
+          ],
+        ),
       );
     }
     final bad = p.quality == NumberQuality.invalid;
@@ -208,55 +237,76 @@ class _ItemCardState extends State<_ItemCard> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-          color: fine ? Colors.white : const Color(0xFFFFF3CF),
-          borderRadius: BorderRadius.circular(24)),
-      child: Column(children: [
-        Row(children: [
-          ic(fine ? 'check' : 'alert', size: 21, color: fine ? green : honeyInk),
-          const SizedBox(width: 8),
-          Expanded(
-              child: Text(
+        color: fine ? Colors.white : const Color(0xFFFFF3CF),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              ic(
+                fine ? 'check' : 'alert',
+                size: 21,
+                color: fine ? green : honeyInk,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
                   fine ? countryName(p.iso?.name) : p.note ?? 'راجع الرقم ده',
-                  style: body(15, weight: 600, color: fine ? green : honeyInk))),
-        ]),
-        const SizedBox(height: 10),
-        FutureBuilder<_Picture?>(
-          future: widget.picture,
-          builder: (_, s) => s.data == null || widget.item.box == null
-              ? Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                      color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                  child: Text(widget.item.raw,
+                  style: body(15, weight: 600, color: fine ? green : honeyInk),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FutureBuilder<_Picture?>(
+            future: widget.picture,
+            builder: (_, s) => s.data == null || widget.item.box == null
+                ? Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      widget.item.raw,
                       textDirection: TextDirection.ltr,
                       textAlign: TextAlign.center,
-                      style: body(17)))
-              : ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Semantics(
-                    label: 'الرقم في الصورة الأصلية',
-                    child: CustomPaint(
+                      style: body(17),
+                    ),
+                  )
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Semantics(
+                      label: 'الرقم في الصورة الأصلية',
+                      child: CustomPaint(
                         size: const Size(double.infinity, 58),
-                        painter: _Crop(s.data!, widget.item.box!)),
-                  )),
-        ),
-        const SizedBox(height: 10),
-        Row(children: [
-          Expanded(
-            child: TextField(
-              controller: _text,
-              keyboardType: TextInputType.phone,
-              textDirection: TextDirection.ltr,
-              style: body(18, weight: 600),
-              decoration: fieldDecoration(),
-              onChanged: widget.onEdit,
-            ),
+                        painter: _Crop(s.data!, widget.item.box!),
+                      ),
+                    ),
+                  ),
           ),
-          if (!bad) PlainIcon('check', 'الرقم صح', widget.onClose, color: green),
-          PlainIcon('trash', 'احذف الرقم', widget.onDelete, color: roseInk),
-        ]),
-      ]),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _text,
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  style: body(18, weight: 600),
+                  decoration: fieldDecoration(),
+                  onChanged: widget.onEdit,
+                ),
+              ),
+              if (!bad)
+                PlainIcon('check', 'الرقم صح', widget.onClose, color: green),
+              PlainIcon('trash', 'احذف الرقم', widget.onDelete, color: roseInk),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -270,13 +320,16 @@ class _Picture {
   static Future<_Picture?> load(String path) async {
     try {
       final buffer = await ui.ImmutableBuffer.fromUint8List(
-          await File(path).readAsBytes());
+        await File(path).readAsBytes(),
+      );
       final info = await ui.ImageDescriptor.encoded(buffer);
       final w = info.width, h = info.height;
       final long = w > h ? w : h;
       final f = long > 2400 ? 2400 / long : 1.0;
       final codec = await info.instantiateCodec(
-          targetWidth: (w * f).round(), targetHeight: (h * f).round());
+        targetWidth: (w * f).round(),
+        targetHeight: (h * f).round(),
+      );
       final image = (await codec.getNextFrame()).image;
       return _Picture(image, f);
     } catch (_) {
@@ -295,18 +348,29 @@ class _Crop extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
     final s = picture.scale;
     final pad = box.height * .35;
-    final src = Rect.fromLTRB(box.left - pad, box.top - pad, box.right + pad,
-                box.bottom + pad)
-            .intersect(Rect.fromLTWH(
-                0, 0, picture.image.width / s, picture.image.height / s));
+    final src =
+        Rect.fromLTRB(
+          box.left - pad,
+          box.top - pad,
+          box.right + pad,
+          box.bottom + pad,
+        ).intersect(
+          Rect.fromLTWH(
+            0,
+            0,
+            picture.image.width / s,
+            picture.image.height / s,
+          ),
+        );
     if (src.isEmpty) return;
     final fit = applyBoxFit(BoxFit.contain, src.size, size);
     final dst = Alignment.center.inscribe(fit.destination, Offset.zero & size);
     canvas.drawImageRect(
-        picture.image,
-        Rect.fromLTRB(src.left * s, src.top * s, src.right * s, src.bottom * s),
-        dst,
-        Paint()..filterQuality = FilterQuality.medium);
+      picture.image,
+      Rect.fromLTRB(src.left * s, src.top * s, src.right * s, src.bottom * s),
+      dst,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
   }
 
   @override

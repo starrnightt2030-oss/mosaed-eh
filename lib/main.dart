@@ -14,8 +14,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // The files folder: WhatsApp may read images/ inside it (share_paths.xml).
   final files = await getApplicationSupportDirectory();
-  repo = await Repo.open(databaseFactory, p.join(files.path, 'mosaed.db'),
-      Directory(p.join(files.path, 'images')));
+  repo = await Repo.open(
+    databaseFactory,
+    p.join(files.path, 'mosaed.db'),
+    Directory(p.join(files.path, 'images')),
+  );
   sender = ManualWhatsAppSender();
   reader = MlKitReader();
   runApp(MosaedApp(started: await repo.setting('started') != null));

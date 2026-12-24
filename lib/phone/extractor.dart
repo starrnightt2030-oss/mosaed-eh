@@ -30,9 +30,19 @@ class FoundNumber {
 }
 
 const _lookAlikes = {
-  'O': '0', 'o': '0', 'Q': '0', 'D': '0',
-  'I': '1', 'l': '1', '|': '1', '!': '1',
-  'Z': '2', 'z': '2', 'S': '5', 's': '5', 'B': '8',
+  'O': '0',
+  'o': '0',
+  'Q': '0',
+  'D': '0',
+  'I': '1',
+  'l': '1',
+  '|': '1',
+  '!': '1',
+  'Z': '2',
+  'z': '2',
+  'S': '5',
+  's': '5',
+  'B': '8',
 };
 
 /// Latin digits, plain spaces and hyphens, no invisible direction marks.
@@ -73,25 +83,38 @@ ParsedNumber parseNumber(String input, IsoCode defaultCountry) {
   }
   if (digits.length < 7 || digits.length > 15) {
     return ParsedNumber(
-      '${plus ? '+' : ''}$digits', null, NumberQuality.invalid, 'طول الرقم غير صحيح');
+      '${plus ? '+' : ''}$digits',
+      null,
+      NumberQuality.invalid,
+      'طول الرقم غير صحيح',
+    );
   }
 
   if (plus) return _international(digits);
 
-  final local = _tryParse(() =>
-      PhoneNumber.parse(digits, destinationCountry: defaultCountry));
+  final local = _tryParse(
+    () => PhoneNumber.parse(digits, destinationCountry: defaultCountry),
+  );
   if (local != null && local.isValid(type: PhoneNumberType.mobile)) {
     return ParsedNumber(local.international, local.isoCode, NumberQuality.ok);
   }
   // A number that lost its + in the picture.
   final intl = _international(digits);
   if (intl.quality != NumberQuality.invalid) {
-    return ParsedNumber(intl.e164, intl.iso, NumberQuality.check,
-        'علامة + مش ظاهرة، راجع كود الدولة');
+    return ParsedNumber(
+      intl.e164,
+      intl.iso,
+      NumberQuality.check,
+      'علامة + مش ظاهرة، راجع كود الدولة',
+    );
   }
   if (local != null && local.isValid()) {
-    return ParsedNumber(local.international, local.isoCode,
-        NumberQuality.check, 'شكله رقم أرضي');
+    return ParsedNumber(
+      local.international,
+      local.isoCode,
+      NumberQuality.check,
+      'شكله رقم أرضي',
+    );
   }
   return ParsedNumber(digits, null, NumberQuality.invalid, 'رقم غير صحيح');
 }
@@ -100,12 +123,20 @@ ParsedNumber _international(String digits) {
   final e164 = '+$digits';
   final p = _tryParse(() => PhoneNumber.parse(e164));
   if (p == null || !p.isValid()) {
-    return ParsedNumber(e164, p?.isoCode, NumberQuality.invalid,
-        'الرقم ناقص أو زايد عن طول أرقام الدولة');
+    return ParsedNumber(
+      e164,
+      p?.isoCode,
+      NumberQuality.invalid,
+      'الرقم ناقص أو زايد عن طول أرقام الدولة',
+    );
   }
   if (p.international != e164) {
-    return ParsedNumber(p.international, p.isoCode, NumberQuality.check,
-        'اتظبطت صيغة الرقم، راجعه');
+    return ParsedNumber(
+      p.international,
+      p.isoCode,
+      NumberQuality.check,
+      'اتظبطت صيغة الرقم، راجعه',
+    );
   }
   if (!p.isValid(type: PhoneNumberType.mobile)) {
     return ParsedNumber(e164, p.isoCode, NumberQuality.check, 'شكله رقم أرضي');
@@ -122,7 +153,8 @@ PhoneNumber? _tryParse(PhoneNumber Function() f) {
 }
 
 final _date = RegExp(
-    r'(?<!\d)(?:\d{1,2}[-./]\d{1,2}[-./](?:19|20)\d{2}|(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2})(?!\d)');
+  r'(?<!\d)(?:\d{1,2}[-./]\d{1,2}[-./](?:19|20)\d{2}|(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2})(?!\d)',
+);
 final _numberish = RegExp(r'^[\d+()\-.OoQDIl|!ZzSsB]+$');
 final _candidate = RegExp(r'\+?[\d][\d ().\-]*\d');
 
@@ -133,21 +165,22 @@ List<FoundNumber> extractFromLine(OcrLine line, IsoCode defaultCountry) {
       .replaceAll(_date, ' ~ ')
       .split(RegExp(r'\s+'))
       .map((t) {
-    final real = RegExp(r'\d').allMatches(t).length;
-    if (real == 0) return RegExp(r'^[+()\-.]+$').hasMatch(t) ? t : '~';
-    var s = t;
-    // OCR sometimes reads the leading + as a "t".
-    if (RegExp(r'^[t†]\d').hasMatch(s)) {
-      s = '+${s.substring(1)}';
-      corrected = true;
-    }
-    final letters = s.split('').where(_lookAlikes.containsKey).length;
-    if (letters > 0 && letters <= 2 && _numberish.hasMatch(s)) {
-      s = s.split('').map((c) => _lookAlikes[c] ?? c).join();
-      corrected = true;
-    }
-    return s;
-  }).join(' ');
+        final real = RegExp(r'\d').allMatches(t).length;
+        if (real == 0) return RegExp(r'^[+()\-.]+$').hasMatch(t) ? t : '~';
+        var s = t;
+        // OCR sometimes reads the leading + as a "t".
+        if (RegExp(r'^[t†]\d').hasMatch(s)) {
+          s = '+${s.substring(1)}';
+          corrected = true;
+        }
+        final letters = s.split('').where(_lookAlikes.containsKey).length;
+        if (letters > 0 && letters <= 2 && _numberish.hasMatch(s)) {
+          s = s.split('').map((c) => _lookAlikes[c] ?? c).join();
+          corrected = true;
+        }
+        return s;
+      })
+      .join(' ');
 
   final text = tokens
       .replaceAll(RegExp(r'\+\s+(?=[\d(])'), '+')
@@ -166,8 +199,12 @@ List<FoundNumber> extractFromLine(OcrLine line, IsoCode defaultCountry) {
     }
     var p = parseNumber(raw, defaultCountry);
     if (corrected && p.quality == NumberQuality.ok) {
-      p = ParsedNumber(p.e164, p.iso, NumberQuality.check,
-          'حرف اتقرا مكان رقم واتصلّح، راجعه');
+      p = ParsedNumber(
+        p.e164,
+        p.iso,
+        NumberQuality.check,
+        'حرف اتقرا مكان رقم واتصلّح، راجعه',
+      );
     }
     // Digits without + that fit no country are most likely not a phone.
     if (p.quality == NumberQuality.invalid &&
@@ -187,9 +224,13 @@ List<FoundNumber> extractFromLine(OcrLine line, IsoCode defaultCountry) {
 /// Finds the numbers in a whole image. A number that the reader split into
 /// side-by-side pieces is joined again, and marked for review.
 List<FoundNumber> extractFromLines(
-    List<OcrLine> lines, IsoCode defaultCountry) {
+  List<OcrLine> lines,
+  IsoCode defaultCountry,
+) {
   final results = List<List<FoundNumber>>.generate(
-      lines.length, (i) => extractFromLine(lines[i], defaultCountry));
+    lines.length,
+    (i) => extractFromLine(lines[i], defaultCountry),
+  );
   final used = <int>{};
 
   bool weak(int i) =>
@@ -203,22 +244,29 @@ List<FoundNumber> extractFromLines(
     for (var j = 0; j < lines.length; j++) {
       final b = lines[j].box;
       if (j == i || b == null || !weak(j) || b.left < a.left) continue;
-      final overlap = (a.bottom < b.bottom ? a.bottom : b.bottom) -
+      final overlap =
+          (a.bottom < b.bottom ? a.bottom : b.bottom) -
           (a.top > b.top ? a.top : b.top);
       final h = a.height < b.height ? a.height : b.height;
       if (h <= 0 || overlap < h * .6 || b.left - a.right > h * 2.5) continue;
       final joined = extractFromLine(
-          OcrLine('${lines[i].text} ${lines[j].text}', a.expandToInclude(b)),
-          defaultCountry);
+        OcrLine('${lines[i].text} ${lines[j].text}', a.expandToInclude(b)),
+        defaultCountry,
+      );
       if (joined.length == 1 &&
           joined.single.parsed.quality != NumberQuality.invalid) {
         final n = joined.single;
         results[i] = [
           FoundNumber(
-              n.raw,
-              ParsedNumber(n.parsed.e164, n.parsed.iso, NumberQuality.check,
-                  n.parsed.note ?? 'الرقم اتقرا على جزئين، راجعه'),
-              n.box)
+            n.raw,
+            ParsedNumber(
+              n.parsed.e164,
+              n.parsed.iso,
+              NumberQuality.check,
+              n.parsed.note ?? 'الرقم اتقرا على جزئين، راجعه',
+            ),
+            n.box,
+          ),
         ];
         results[j] = [];
         used.addAll([i, j]);
@@ -228,8 +276,10 @@ List<FoundNumber> extractFromLines(
   }
 
   final order = List<int>.generate(lines.length, (i) => i)
-    ..sort((x, y) =>
-        (lines[x].box?.top ?? x.toDouble())
-            .compareTo(lines[y].box?.top ?? y.toDouble()));
+    ..sort(
+      (x, y) => (lines[x].box?.top ?? x.toDouble()).compareTo(
+        lines[y].box?.top ?? y.toDouble(),
+      ),
+    );
   return [for (final i in order) ...results[i]];
 }

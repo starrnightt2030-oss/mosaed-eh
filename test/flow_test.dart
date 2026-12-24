@@ -19,25 +19,25 @@ class _Picker extends ImagePickerPlatform with MockPlatformInterfaceMixin {
   _Picker(this.path);
   final String path;
   @override
-  Future<List<XFile>> getMultiImageWithOptions(
-          {MultiImagePickerOptions options = const MultiImagePickerOptions()}) async =>
-      [XFile(path)];
+  Future<List<XFile>> getMultiImageWithOptions({
+    MultiImagePickerOptions options = const MultiImagePickerOptions(),
+  }) async => [XFile(path)];
   @override
-  Future<XFile?> getImageFromSource(
-          {required ImageSource source,
-          ImagePickerOptions options = const ImagePickerOptions()}) async =>
-      XFile(path);
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async => XFile(path);
 }
 
 class _Reader implements ImageReader {
   @override
   Future<List<OcrLine>> read(String path) async => const [
-        OcrLine('1:16', Rect.fromLTWH(20, 0, 60, 30)),
-        OcrLine('+20 100 555 0142', Rect.fromLTWH(20, 40, 300, 40)),
-        OcrLine('+971 50 555 0118', Rect.fromLTWH(20, 100, 300, 40)),
-        OcrLine('+971 50 555 0118', Rect.fromLTWH(20, 160, 300, 40)),
-        OcrLine('+966 55 501 47', Rect.fromLTWH(20, 220, 300, 40)),
-      ];
+    OcrLine('1:16', Rect.fromLTWH(20, 0, 60, 30)),
+    OcrLine('+20 100 555 0142', Rect.fromLTWH(20, 40, 300, 40)),
+    OcrLine('+971 50 555 0118', Rect.fromLTWH(20, 100, 300, 40)),
+    OcrLine('+971 50 555 0118', Rect.fromLTWH(20, 160, 300, 40)),
+    OcrLine('+966 55 501 47', Rect.fromLTWH(20, 220, 300, 40)),
+  ];
 }
 
 class _Sender implements MessageSender {
@@ -48,7 +48,8 @@ class _Sender implements MessageSender {
   Future<void> openChat(WhatsAppApp app, String phone, String text) async =>
       log.add('${app.name} $phone $text');
   @override
-  Future<void> shareImage(WhatsAppApp app, String path) async => log.add('image');
+  Future<void> shareImage(WhatsAppApp app, String path) async =>
+      log.add('image');
 }
 
 /// With SHOTS set to a folder, saves a picture of each screen there.
@@ -63,7 +64,9 @@ void main() {
 
     Future<void> settle() async {
       for (var i = 0; i < 12; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
@@ -76,13 +79,16 @@ void main() {
         }
       });
       await settle();
-      final layer = tester.renderObject(find.byType(MosaedApp)).debugLayer ??
+      final layer =
+          tester.renderObject(find.byType(MosaedApp)).debugLayer ??
           tester.binding.renderViews.first.debugLayer!;
       await tester.runAsync(() async {
-        final img = await (layer as OffsetLayer)
-            .toImage(const Offset(0, 0) & const Size(1080, 2340));
+        final img = await (layer as OffsetLayer).toImage(
+          const Offset(0, 0) & const Size(1080, 2340),
+        );
         final data = await img.toByteData(format: ui.ImageByteFormat.png);
-        await File('$_shots/$name.png').writeAsBytes(data!.buffer.asUint8List());
+        await File('$_shots/$name.png')
+            .writeAsBytes(data!.buffer.asUint8List());
       });
     }
 
@@ -100,18 +106,25 @@ void main() {
     await tester.runAsync(() async {
       for (final (family, file) in [
         ('Baloo Bhaijaan 2', 'BalooBhaijaan2'),
-        ('Readex Pro', 'ReadexPro')
+        ('Readex Pro', 'ReadexPro'),
       ]) {
         final bytes = File('assets/fonts/$file.ttf').readAsBytesSync();
-        await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+        await (FontLoader(
+          family,
+        )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
       }
       dir = await Directory.systemTemp.createTemp('mosaed');
-      repo = await Repo.open(databaseFactoryFfiNoIsolate, '${dir.path}/t.db',
-          Directory('${dir.path}/images'));
+      repo = await Repo.open(
+        databaseFactoryFfiNoIsolate,
+        '${dir.path}/t.db',
+        Directory('${dir.path}/images'),
+      );
     });
     sender = wa;
     reader = _Reader();
-    ImagePickerPlatform.instance = _Picker(File('assets/images/logo.png').absolute.path);
+    ImagePickerPlatform.instance = _Picker(
+      File('assets/images/logo.png').absolute.path,
+    );
 
     await tester.pumpWidget(const MosaedApp(started: false));
     await settle();
@@ -123,7 +136,10 @@ void main() {
     await tapText('النصوص');
     await tap(find.bySemanticsLabel('نص جديد'));
     await tester.enterText(find.byType(TextField).at(0), 'مواعيد الشهر');
-    await tester.enterText(find.byType(TextField).at(1), 'أهلًا بيك!\nمواعيد شهر فبراير نزلت.');
+    await tester.enterText(
+      find.byType(TextField).at(1),
+      'أهلًا بيك!\nمواعيد شهر فبراير نزلت.',
+    );
     await tapText('ضيف سطر "رد بكلمة توقف"');
     await tapText('ضيف صورة للرسالة');
     await shot('03-edit-text');
@@ -164,7 +180,11 @@ void main() {
     expect(wa.log.last, 'image');
     await tapText('بعدين');
     await tapText('افتح المحادثة في واتساب');
-    expect(wa.log.last, startsWith('business +97150'), reason: 'later goes to the end');
+    expect(
+      wa.log.last,
+      startsWith('business +97150'),
+      reason: 'later goes to the end',
+    );
     await tapText('وصلت');
     await shot('12-progress');
     await tap(find.bySemanticsLabel('رجوع'));

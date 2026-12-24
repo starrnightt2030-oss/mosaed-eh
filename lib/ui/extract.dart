@@ -38,8 +38,11 @@ class _ExtractPageState extends State<ExtractPage> {
     try {
       final picked = await ImagePicker().pickMultiImage();
       if (!mounted) return;
-      setState(() => _images
-          .addAll(picked.map((x) => x.path).where((p) => !_images.contains(p))));
+      setState(
+        () => _images.addAll(
+          picked.map((x) => x.path).where((p) => !_images.contains(p)),
+        ),
+      );
     } catch (_) {
       if (mounted) say(context, 'مقدرتش أفتح الصور، جرّب تاني');
     }
@@ -61,8 +64,12 @@ class _ExtractPageState extends State<ExtractPage> {
     for (final (i, path) in _images.indexed) {
       try {
         final lines = await reader.read(path);
-        found.addAll(extractFromLines(lines, country)
-            .map((n) => ReviewItem(path, n.box, n.raw, n.parsed)));
+        found.addAll(
+          extractFromLines(
+            lines,
+            country,
+          ).map((n) => ReviewItem(path, n.box, n.raw, n.parsed)),
+        );
       } catch (_) {
         failed.add(i + 1);
       }
@@ -85,110 +92,146 @@ class _ExtractPageState extends State<ExtractPage> {
       return;
     }
     replaceWith(
-        context,
-        ReviewPage(
-            found: found,
-            country: country,
-            existing: existing,
-            groupId: group?.id,
-            groupName: group?.name ?? name));
+      context,
+      ReviewPage(
+        found: found,
+        country: country,
+        existing: existing,
+        groupId: group?.id,
+        groupName: group?.name ?? name,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) => Live<List<Group>>(
-        load: repo.groups,
-        builder: (context, groups) => AppPage(
-          title: 'استخراج أرقام',
-          bottom: Column(mainAxisSize: MainAxisSize.min, children: [
-            BigButton(
-                _busy
-                    ? 'بقرا الصورة ${(_read + 1).clamp(1, _images.length)} من ${_images.length}'
-                    : 'استخرج الأرقام',
-                _images.isEmpty ? null : _extract,
-                icon: 'cam',
-                busy: _busy),
-            const SizedBox(height: 10),
-            Text('القراءة بتتم على موبايلك من غير إنترنت',
-                textAlign: TextAlign.center, style: body(13, color: muted)),
-          ]),
+    load: repo.groups,
+    builder: (context, groups) => AppPage(
+      title: 'استخراج أرقام',
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BigButton(
+            _busy
+                ? 'بقرا الصورة ${(_read + 1).clamp(1, _images.length)} من ${_images.length}'
+                : 'استخرج الأرقام',
+            _images.isEmpty ? null : _extract,
+            icon: 'cam',
+            busy: _busy,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'القراءة بتتم على موبايلك من غير إنترنت',
+            textAlign: TextAlign.center,
+            style: body(13, color: muted),
+          ),
+        ],
+      ),
+      children: [
+        Row(
           children: [
-            Row(children: [
-              Expanded(child: Text('الصور', style: head(19))),
-              if (_images.isNotEmpty)
-                Pill(count(_images.length, 'صورة واحدة', 'صورتين', 'صور', 'صورة')),
-            ]),
-            const SizedBox(height: 10),
-            if (_images.isNotEmpty) ...[
-              GridView.count(
-                crossAxisCount: 3,
-                shrinkWrap: true,
-                padding: EdgeInsets.zero,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: .66,
-                children: [for (final p in _images) _thumb(p)],
+            Expanded(child: Text('الصور', style: head(19))),
+            if (_images.isNotEmpty)
+              Pill(
+                count(_images.length, 'صورة واحدة', 'صورتين', 'صور', 'صورة'),
               ),
-              const SizedBox(height: 10),
-            ],
-            _DashedButton(
-                _images.isEmpty ? 'اختار صور من الموبايل' : 'ضيف صور كمان',
-                _busy ? null : _pick,
-                tall: _images.isEmpty),
-            const SizedBox(height: 22),
-            Text('هتتحفظ في', style: head(19)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              Choice('جروب جديد', _groupId == null, () => setState(() => _groupId = null)),
-              for (final g in groups)
-                Choice(g.name, _groupId == g.id, () => setState(() => _groupId = g.id)),
-            ]),
-            if (_groupId == null) ...[
-              const SizedBox(height: 14),
-              Text('اسم الجروب الجديد', style: body(14, color: muted)),
-              const SizedBox(height: 6),
-              TextField(
-                  controller: _name,
-                  style: body(16),
-                  decoration: fieldDecoration(hint: 'مثال: مشتركين فبراير')),
-            ],
           ],
         ),
-      );
+        const SizedBox(height: 10),
+        if (_images.isNotEmpty) ...[
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: .66,
+            children: [for (final p in _images) _thumb(p)],
+          ),
+          const SizedBox(height: 10),
+        ],
+        _DashedButton(
+          _images.isEmpty ? 'اختار صور من الموبايل' : 'ضيف صور كمان',
+          _busy ? null : _pick,
+          tall: _images.isEmpty,
+        ),
+        const SizedBox(height: 22),
+        Text('هتتحفظ في', style: head(19)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Choice(
+              'جروب جديد',
+              _groupId == null,
+              () => setState(() => _groupId = null),
+            ),
+            for (final g in groups)
+              Choice(
+                g.name,
+                _groupId == g.id,
+                () => setState(() => _groupId = g.id),
+              ),
+          ],
+        ),
+        if (_groupId == null) ...[
+          const SizedBox(height: 14),
+          Text('اسم الجروب الجديد', style: body(14, color: muted)),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _name,
+            style: body(16),
+            decoration: fieldDecoration(hint: 'مثال: مشتركين فبراير'),
+          ),
+        ],
+      ],
+    ),
+  );
 
   Widget _thumb(String path) => ClipRRect(
-        borderRadius: arch(40, 18),
-        child: Stack(fit: StackFit.expand, children: [
-          ColoredBox(
-              color: Colors.white,
-              child: Image.file(File(path),
-                  fit: BoxFit.cover,
-                  cacheWidth: 360,
-                  alignment: Alignment.topCenter,
-                  errorBuilder: (_, _, _) => Center(child: ic('img', color: muted)))),
-          Align(
-            alignment: Alignment.bottomLeft,
-            child: Semantics(
-              button: true,
-              label: 'شيل الصورة',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _busy ? null : () => setState(() => _images.remove(path)),
-                child: Padding(
-                  padding: const EdgeInsets.all(9),
-                  child: Container(
-                      width: 30,
-                      height: 30,
-                      alignment: Alignment.center,
-                      decoration:
-                          const BoxDecoration(color: ink, shape: BoxShape.circle),
-                      child: ic('x', size: 16, color: Colors.white, w: 2.6)),
+    borderRadius: arch(40, 18),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(
+          color: Colors.white,
+          child: Image.file(
+            File(path),
+            fit: BoxFit.cover,
+            cacheWidth: 360,
+            alignment: Alignment.topCenter,
+            errorBuilder: (_, _, _) => Center(child: ic('img', color: muted)),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomLeft,
+          child: Semantics(
+            button: true,
+            label: 'شيل الصورة',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _busy ? null : () => setState(() => _images.remove(path)),
+              child: Padding(
+                padding: const EdgeInsets.all(9),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: ink,
+                    shape: BoxShape.circle,
+                  ),
+                  child: ic('x', size: 16, color: Colors.white, w: 2.6),
                 ),
               ),
             ),
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 }
 
 class _DashedButton extends StatelessWidget {
@@ -199,24 +242,25 @@ class _DashedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-        foregroundPainter: _Dashes(),
-        child: Tile(
-          onTap: onTap,
-          color: ground,
-          radius: BorderRadius.circular(18),
-          child: SizedBox(
-            height: tall ? 150 : 56,
-            child: Flex(
-                direction: tall ? Axis.vertical : Axis.horizontal,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ic('img', size: tall ? 40 : 22, color: tall ? green : ink),
-                  const SizedBox.square(dimension: 8),
-                  Text(text, style: body(16, weight: 600)),
-                ]),
-          ),
+    foregroundPainter: _Dashes(),
+    child: Tile(
+      onTap: onTap,
+      color: ground,
+      radius: BorderRadius.circular(18),
+      child: SizedBox(
+        height: tall ? 150 : 56,
+        child: Flex(
+          direction: tall ? Axis.vertical : Axis.horizontal,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ic('img', size: tall ? 40 : 22, color: tall ? green : ink),
+            const SizedBox.square(dimension: 8),
+            Text(text, style: body(16, weight: 600)),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _Dashes extends CustomPainter {
@@ -227,8 +271,12 @@ class _Dashes extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-          (Offset.zero & size).deflate(1), const Radius.circular(18)));
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(1),
+          const Radius.circular(18),
+        ),
+      );
     for (final m in path.computeMetrics()) {
       for (var d = 0.0; d < m.length; d += 11) {
         canvas.drawPath(m.extractPath(d, d + 6), paint);

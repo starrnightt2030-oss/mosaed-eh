@@ -13,22 +13,33 @@ class Repo extends ChangeNotifier {
   final Directory imagesDir;
 
   static const tables = [
-    'groups', 'contacts', 'templates', 'campaigns', 'recipients', 'blocklist',
+    'groups',
+    'contacts',
+    'templates',
+    'campaigns',
+    'recipients',
+    'blocklist',
     'settings',
   ];
 
   static Future<Repo> open(
-      DatabaseFactory factory, String dbPath, Directory imagesDir) async {
+    DatabaseFactory factory,
+    String dbPath,
+    Directory imagesDir,
+  ) async {
     await imagesDir.create(recursive: true);
-    final db = await factory.openDatabase(dbPath,
-        options: OpenDatabaseOptions(
-            version: 1,
-            onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
-            onCreate: (d, _) async {
-              for (final s in _schema) {
-                await d.execute(s);
-              }
-            }));
+    final db = await factory.openDatabase(
+      dbPath,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
+        onCreate: (d, _) async {
+          for (final s in _schema) {
+            await d.execute(s);
+          }
+        },
+      ),
+    );
     return Repo._(db, imagesDir);
   }
 
@@ -43,7 +54,8 @@ class Repo extends ChangeNotifier {
   ];
 
   /// Still to be handled. Numbers blocked before their turn no longer count.
-  static const _waiting = "r.status IN ('pending', 'opened') "
+  static const _waiting =
+      "r.status IN ('pending', 'opened') "
       'AND r.phone NOT IN (SELECT phone FROM blocklist)';
 
   static int get _now => DateTime.now().millisecondsSinceEpoch;
@@ -51,7 +63,7 @@ class Repo extends ChangeNotifier {
   // Groups
 
   Future<List<Group>> groups() async => [
-        for (final r in await db.rawQuery('''
+    for (final r in await db.rawQuery('''
 SELECT g.*, (SELECT COUNT(*) FROM contacts c WHERE c.group_id = g.id) contacts,
   (SELECT id FROM campaigns a WHERE a.group_id = g.id AND a.finished_at IS NULL) active_id,
   (SELECT COUNT(*) FROM campaigns d WHERE d.group_id = g.id AND d.finished_at IS NOT NULL) done_count,
@@ -59,8 +71,8 @@ SELECT g.*, (SELECT COUNT(*) FROM contacts c WHERE c.group_id = g.id) contacts,
   (SELECT COUNT(*) FROM recipients r JOIN campaigns k ON k.id = r.campaign_id
     WHERE k.group_id = g.id AND k.finished_at IS NULL AND $_waiting) active_left
 FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
-          Group.fromRow(r)
-      ];
+      Group.fromRow(r),
+  ];
 
   Future<Group?> group(int id) async =>
       (await groups()).where((g) => g.id == id).firstOrNull;
@@ -85,12 +97,13 @@ FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
   // Contacts
 
   Future<List<Contact>> contacts(int groupId) async => [
-        for (final r in await db.rawQuery(
-            'SELECT c.*, EXISTS(SELECT 1 FROM blocklist b WHERE b.phone = c.phone) blocked '
-            'FROM contacts c WHERE group_id = ? ORDER BY id',
-            [groupId]))
-          Contact.fromRow(r)
-      ];
+    for (final r in await db.rawQuery(
+      'SELECT c.*, EXISTS(SELECT 1 FROM blocklist b WHERE b.phone = c.phone) blocked '
+      'FROM contacts c WHERE group_id = ? ORDER BY id',
+      [groupId],
+    ))
+      Contact.fromRow(r),
+  ];
 
   /// Returns how many were new to the group.
   Future<int> addContacts(int groupId, Map<String, String?> phones) async {
@@ -98,9 +111,10 @@ FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
     await db.transaction((t) async {
       for (final e in phones.entries) {
         final n = await t.rawInsert(
-            'INSERT OR IGNORE INTO contacts(group_id, phone, iso) SELECT ?, ?, ? '
-            'WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE group_id = ? AND phone = ?)',
-            [groupId, e.key, e.value, groupId, e.key]);
+          'INSERT OR IGNORE INTO contacts(group_id, phone, iso) SELECT ?, ?, ? '
+          'WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE group_id = ? AND phone = ?)',
+          [groupId, e.key, e.value, groupId, e.key],
+        );
         if (n > 0) added++;
       }
     });
@@ -116,14 +130,15 @@ FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
   // Do-not-message list
 
   Future<List<String>> blocklist() async => [
-        for (final r in await db.query('blocklist', orderBy: 'phone'))
-          r['phone'] as String
-      ];
+    for (final r in await db.query('blocklist', orderBy: 'phone'))
+      r['phone'] as String,
+  ];
 
   Future<void> setBlocked(String phone, bool blocked) async {
     if (blocked) {
-      await db.insert('blocklist', {'phone': phone},
-          conflictAlgorithm: ConflictAlgorithm.ignore);
+      await db.insert('blocklist', {
+        'phone': phone,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
     } else {
       await db.delete('blocklist', where: 'phone = ?', whereArgs: [phone]);
     }
@@ -133,12 +148,16 @@ FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
   // Saved texts
 
   Future<List<Template>> templates() async => [
-        for (final r in await db.query('templates', orderBy: 'id DESC'))
-          Template.fromRow(r)
-      ];
+    for (final r in await db.query('templates', orderBy: 'id DESC'))
+      Template.fromRow(r),
+  ];
 
-  Future<void> saveTemplate(
-      {int? id, required String title, required String body, String? image}) async {
+  Future<void> saveTemplate({
+    int? id,
+    required String title,
+    required String body,
+    String? image,
+  }) async {
     final row = {'title': title, 'body': body, 'image': image};
     if (id == null) {
       await db.insert('templates', row);
@@ -161,17 +180,24 @@ FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
   /// do-not-message list. A group has at most one running campaign.
   Future<int> startCampaign(int groupId, String body, String? image) async {
     final id = await db.transaction((t) async {
-      final running = await t.query('campaigns',
-          where: 'group_id = ? AND finished_at IS NULL', whereArgs: [groupId]);
+      final running = await t.query(
+        'campaigns',
+        where: 'group_id = ? AND finished_at IS NULL',
+        whereArgs: [groupId],
+      );
       if (running.isNotEmpty) throw StateError('campaign already running');
       final id = await t.insert('campaigns', {
-        'group_id': groupId, 'body': body, 'image': image, 'created_at': _now,
+        'group_id': groupId,
+        'body': body,
+        'image': image,
+        'created_at': _now,
       });
       final n = await t.rawUpdate(
-          'INSERT INTO recipients(campaign_id, phone, iso, status) '
-          "SELECT ?, phone, iso, 'pending' FROM contacts WHERE group_id = ? "
-          'AND phone NOT IN (SELECT phone FROM blocklist) ORDER BY id',
-          [id, groupId]);
+        'INSERT INTO recipients(campaign_id, phone, iso, status) '
+        "SELECT ?, phone, iso, 'pending' FROM contacts WHERE group_id = ? "
+        'AND phone NOT IN (SELECT phone FROM blocklist) ORDER BY id',
+        [id, groupId],
+      );
       if (n == 0) throw StateError('no recipients');
       return id;
     });
@@ -185,14 +211,18 @@ FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
   }
 
   Future<List<Campaign>> campaigns(int groupId) async => [
-        for (final r in await db.query('campaigns',
-            where: 'group_id = ?', whereArgs: [groupId], orderBy: 'id DESC'))
-          Campaign.fromRow(r)
-      ];
+    for (final r in await db.query(
+      'campaigns',
+      where: 'group_id = ?',
+      whereArgs: [groupId],
+      orderBy: 'id DESC',
+    ))
+      Campaign.fromRow(r),
+  ];
 
   /// Every campaign, running ones first, then the latest.
   Future<List<CampaignSummary>> summaries() async => [
-        for (final r in await db.rawQuery('''
+    for (final r in await db.rawQuery('''
 SELECT c.*, g.name group_name,
   COALESCE(SUM(r.status = 'sent'), 0) sent,
   COALESCE(SUM(r.status = 'delivered'), 0) delivered,
@@ -201,29 +231,38 @@ SELECT c.*, g.name group_name,
 FROM campaigns c JOIN groups g ON g.id = c.group_id
   LEFT JOIN recipients r ON r.campaign_id = c.id
 GROUP BY c.id ORDER BY c.finished_at IS NOT NULL, c.id DESC'''))
-          CampaignSummary.fromRow(r)
-      ];
+      CampaignSummary.fromRow(r),
+  ];
 
   Future<CampaignSummary?> summary(int id) async =>
       (await summaries()).where((s) => s.campaign.id == id).firstOrNull;
 
   Future<List<Recipient>> recipients(int campaignId) async => [
-        for (final r in await db.rawQuery(
-            'SELECT r.*, EXISTS(SELECT 1 FROM blocklist b WHERE b.phone = r.phone) blocked '
-            'FROM recipients r WHERE campaign_id = ? ORDER BY id',
-            [campaignId]))
-          Recipient.fromRow(r)
-      ];
+    for (final r in await db.rawQuery(
+      'SELECT r.*, EXISTS(SELECT 1 FROM blocklist b WHERE b.phone = r.phone) blocked '
+      'FROM recipients r WHERE campaign_id = ? ORDER BY id',
+      [campaignId],
+    ))
+      Recipient.fromRow(r),
+  ];
 
   Future<void> setStatus(int recipientId, SendStatus status) async {
-    await db.update('recipients', {'status': status.name, 'updated_at': _now},
-        where: 'id = ?', whereArgs: [recipientId]);
+    await db.update(
+      'recipients',
+      {'status': status.name, 'updated_at': _now},
+      where: 'id = ?',
+      whereArgs: [recipientId],
+    );
     notifyListeners();
   }
 
   Future<void> finishCampaign(int id) async {
-    await db.update('campaigns', {'finished_at': _now},
-        where: 'id = ?', whereArgs: [id]);
+    await db.update(
+      'campaigns',
+      {'finished_at': _now},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     notifyListeners();
   }
 
@@ -235,8 +274,10 @@ GROUP BY c.id ORDER BY c.finished_at IS NOT NULL, c.id DESC'''))
   }
 
   Future<void> setSetting(String key, String value) async {
-    await db.insert('settings', {'key': key, 'value': value},
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
     notifyListeners();
   }
 
@@ -246,16 +287,17 @@ GROUP BY c.id ORDER BY c.finished_at IS NOT NULL, c.id DESC'''))
 
   Future<String> importImage(String path) async {
     final ext = p.extension(path).toLowerCase();
-    final name = '${DateTime.now().microsecondsSinceEpoch}${ext.isEmpty ? '.jpg' : ext}';
+    final name =
+        '${DateTime.now().microsecondsSinceEpoch}${ext.isEmpty ? '.jpg' : ext}';
     await File(path).copy(imageFile(name).path);
     return name;
   }
 
   Future<Set<String>> usedImages() async => {
-        for (final t in ['templates', 'campaigns'])
-          for (final r in await db.query(t, columns: ['image']))
-            if (r['image'] != null) r['image'] as String
-      };
+    for (final t in ['templates', 'campaigns'])
+      for (final r in await db.query(t, columns: ['image']))
+        if (r['image'] != null) r['image'] as String,
+  };
 
   Future<void> _dropUnusedImages() async {
     final used = await usedImages();
@@ -272,8 +314,9 @@ GROUP BY c.id ORDER BY c.finished_at IS NOT NULL, c.id DESC'''))
 
   // Backup
 
-  Future<Map<String, List<Map<String, Object?>>>> dump() async =>
-      {for (final t in tables) t: await db.query(t)};
+  Future<Map<String, List<Map<String, Object?>>>> dump() async => {
+    for (final t in tables) t: await db.query(t),
+  };
 
   /// Replaces everything with the backup, or changes nothing if it is bad.
   Future<void> restore(Map<String, dynamic> data) async {
