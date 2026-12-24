@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 
 import 'data/repo.dart';
+import 'services/fx.dart';
 import 'services/ocr.dart';
+import 'services/phonebook.dart';
 import 'services/sender.dart';
 import 'ui/home.dart';
 import 'ui/theme.dart';
@@ -11,6 +13,13 @@ import 'ui/theme.dart';
 late Repo repo;
 late MessageSender sender;
 late ImageReader reader;
+late PhoneBook phoneBook;
+final fx = Fx();
+
+Future<void> loadFx() async {
+  fx.sounds = await repo.setting('sounds') != 'off';
+  fx.touch = await repo.setting('touch') != 'off';
+}
 
 Future<IsoCode> defaultCountry() async =>
     IsoCode.values.byName(await repo.setting('country') ?? IsoCode.EG.name);

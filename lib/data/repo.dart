@@ -20,6 +20,7 @@ class Repo extends ChangeNotifier {
     'recipients',
     'blocklist',
     'settings',
+    'phonebook',
   ];
 
   static Future<Repo> open(
@@ -31,17 +32,25 @@ class Repo extends ChangeNotifier {
     final db = await factory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
         onCreate: (d, _) async {
           for (final s in _schema) {
             await d.execute(s);
           }
         },
+        onUpgrade: (d, from, _) async {
+          if (from < 2) await d.execute(_phonebook);
+        },
       ),
     );
     return Repo._(db, imagesDir);
   }
+
+  /// Numbers in the phone's contacts. A null name means that the user had it
+  /// there before, so the app never removes it.
+  static const _phonebook =
+      'CREATE TABLE phonebook(phone TEXT PRIMARY KEY, name TEXT, saved_at INTEGER NOT NULL)';
 
   static const _schema = [
     'CREATE TABLE groups(id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL)',
@@ -51,6 +60,7 @@ class Repo extends ChangeNotifier {
     'CREATE TABLE recipients(id INTEGER PRIMARY KEY, campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, phone TEXT NOT NULL, iso TEXT, status TEXT NOT NULL, updated_at INTEGER, UNIQUE(campaign_id, phone))',
     'CREATE TABLE blocklist(phone TEXT PRIMARY KEY)',
     'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+    _phonebook,
   ];
 
   /// Still to be handled. Numbers blocked before their turn no longer count.
@@ -98,8 +108,10 @@ FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
 
   Future<List<Contact>> contacts(int groupId) async => [
     for (final r in await db.rawQuery(
-      'SELECT c.*, EXISTS(SELECT 1 FROM blocklist b WHERE b.phone = c.phone) blocked '
-      'FROM contacts c WHERE group_id = ? ORDER BY id',
+      'SELECT c.*, EXISTS(SELECT 1 FROM blocklist b WHERE b.phone = c.phone) blocked, '
+      'p.name saved_as, p.phone IS NOT NULL in_phone '
+      'FROM contacts c LEFT JOIN phonebook p ON p.phone = c.phone '
+      'WHERE group_id = ? ORDER BY id',
       [groupId],
     ))
       Contact.fromRow(r),
@@ -124,6 +136,59 @@ FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
 
   Future<void> deleteContact(int id) async {
     await db.delete('contacts', where: 'id = ?', whereArgs: [id]);
+    notifyListeners();
+  }
+
+  // Numbers saved to the phone's contacts
+
+  /// Phone to name, for those that this app added.
+  Future<Map<String, String>> savedNames() async => {
+    for (final r in await db.query(
+      'phonebook',
+      where: 'name IS NOT NULL',
+      orderBy: 'name',
+    ))
+      r['phone'] as String: r['name'] as String,
+  };
+
+  /// Names for [phones] made of [alias] and a number that follows on from the
+  /// ones already used with it.
+  Future<Map<String, String>> aliasNames(
+    String alias,
+    Iterable<String> phones,
+  ) async {
+    final used = RegExp('^${RegExp.escape(alias)} (\\d+)\$');
+    var last = 0;
+    for (final name in (await savedNames()).values) {
+      final n = int.tryParse(used.firstMatch(name)?[1] ?? '') ?? 0;
+      if (n > last) last = n;
+    }
+    return {
+      for (final (i, p) in phones.indexed)
+        p: '$alias ${'${last + i + 1}'.padLeft(3, '0')}',
+    };
+  }
+
+  /// A null name marks one that the user had there before.
+  Future<void> addToPhonebook(Map<String, String?> names) async {
+    final batch = db.batch();
+    for (final e in names.entries) {
+      batch.insert('phonebook', {
+        'phone': e.key,
+        'name': e.value,
+        'saved_at': _now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await batch.commit(noResult: true);
+    notifyListeners();
+  }
+
+  Future<void> dropFromPhonebook(Iterable<String> phones) async {
+    final batch = db.batch();
+    for (final p in phones) {
+      batch.delete('phonebook', where: 'phone = ?', whereArgs: [p]);
+    }
+    await batch.commit(noResult: true);
     notifyListeners();
   }
 
@@ -239,8 +304,10 @@ GROUP BY c.id ORDER BY c.finished_at IS NOT NULL, c.id DESC'''))
 
   Future<List<Recipient>> recipients(int campaignId) async => [
     for (final r in await db.rawQuery(
-      'SELECT r.*, EXISTS(SELECT 1 FROM blocklist b WHERE b.phone = r.phone) blocked '
-      'FROM recipients r WHERE campaign_id = ? ORDER BY id',
+      'SELECT r.*, EXISTS(SELECT 1 FROM blocklist b WHERE b.phone = r.phone) blocked, '
+      'p.name saved_as '
+      'FROM recipients r LEFT JOIN phonebook p ON p.phone = r.phone '
+      'WHERE campaign_id = ? ORDER BY id',
       [campaignId],
     ))
       Recipient.fromRow(r),
@@ -325,7 +392,9 @@ GROUP BY c.id ORDER BY c.finished_at IS NOT NULL, c.id DESC'''))
         await t.delete(name);
       }
       for (final name in tables) {
-        for (final row in data[name] as List) {
+        // Backups made before version 1.1 have no phonebook.
+        final rows = name == 'phonebook' ? data[name] ?? [] : data[name];
+        for (final row in rows as List) {
           await t.insert(name, Map<String, Object?>.from(row as Map));
         }
       }

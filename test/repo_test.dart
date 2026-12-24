@@ -79,6 +79,60 @@ void main() {
     await other.db.close();
   });
 
+  test('a version 1.0 database keeps its data', () async {
+    final path = '${dir.path}/old.db';
+    final old = await databaseFactoryFfiNoIsolate.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (d, _) async {
+          await d.execute(
+            'CREATE TABLE groups(id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL)',
+          );
+          await d.execute(
+            'CREATE TABLE contacts(id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, phone TEXT NOT NULL, iso TEXT, UNIQUE(group_id, phone))',
+          );
+          await d.execute('CREATE TABLE blocklist(phone TEXT PRIMARY KEY)');
+          await d.insert('groups', {'id': 1, 'name': 'قديم', 'created_at': 1});
+          await d.insert('contacts', {'group_id': 1, 'phone': '+201005550142'});
+        },
+      ),
+    );
+    await old.close();
+    final now = await Repo.open(
+      databaseFactoryFfiNoIsolate,
+      path,
+      Directory('${dir.path}/i'),
+    );
+    expect((await now.contacts(1)).single.inPhone, isFalse);
+    await now.addToPhonebook({'+201005550142': 'عميل 001'});
+    expect((await now.contacts(1)).single.savedAs, 'عميل 001');
+    await now.db.close();
+  });
+
+  test('automatic names follow on from the ones in use', () async {
+    await repo.addToPhonebook({
+      '+1': '🌟 عميل 009',
+      '+2': 'عميل 050',
+      '+3': '🌟 عميل قديم 070',
+      '+4': null,
+    });
+    expect(await repo.aliasNames('🌟 عميل', ['+5', '+6']), {
+      '+5': '🌟 عميل 010',
+      '+6': '🌟 عميل 011',
+    });
+    expect((await repo.aliasNames('📞', ['+7'])).values.single, '📞 001');
+    expect(await repo.savedNames(), hasLength(3));
+  });
+
+  test('restores a backup made before the phonebook', () async {
+    await repo.addGroup('يناير');
+    final data = await repo.dump()
+      ..remove('phonebook');
+    await repo.restore(data);
+    expect((await repo.groups()).single.name, 'يناير');
+  });
+
   test('writes the Excel file', () async {
     final g = await repo.addGroup('يناير');
     await repo.addContacts(g, {'+201005550142': 'EG'});

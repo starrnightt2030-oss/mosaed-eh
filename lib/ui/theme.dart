@@ -3,6 +3,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../services/fx.dart';
+import 'effects.dart';
 import 'format.dart';
 
 const ink = Color(0xFF06281A);
@@ -102,6 +104,9 @@ const _icons = {
   'chat': '<path d="M4 20l1.300-4A8 8 0 1 1 8 18.700L4 20z"/>',
   'clock': '<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>',
   'globe': '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/>',
+  'user': '<circle cx="10" cy="8" r="3.500"/><path d="M3.500 20c.4-3.800 3-6 6.500-6s6.100 2.200 6.500 6M19 7v6M16 10h6"/>',
+  'sound': '<path d="M4 10v4h3l5 4V6L7 10H4zM15.500 9.500a3.500 3.500 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/>',
+  'touch': '<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4.500 9v6M19.500 9v6"/>',
   'dots': '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
 };
 
@@ -145,13 +150,26 @@ class Tile extends StatelessWidget {
       borderRadius: radius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
+        onTap: onTap == null
+            ? null
+            : () {
+                fx.play(Sound.tap);
+                onTap!();
+              },
+        // The app has its own sound for this.
+        enableFeedback: false,
         child: Padding(padding: padding, child: child),
       ),
     );
+    final pressed = onTap == null ? tile : Press(child: tile);
     return label == null
-        ? tile
-        : Semantics(container: true, label: label, button: true, child: tile);
+        ? pressed
+        : Semantics(
+            container: true,
+            label: label,
+            button: true,
+            child: pressed,
+          );
   }
 }
 
@@ -435,6 +453,28 @@ class AppPage extends StatelessWidget {
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.dark,
     child: Scaffold(
+      // Here rather than in the body, so that messages show above it.
+      bottomNavigationBar: bottom == null
+          ? null
+          : Builder(
+              builder: (context) => Container(
+                width: double.infinity,
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  16 + MediaQuery.paddingOf(context).bottom,
+                ),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [bottom!],
+                ),
+              ),
+            ),
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -482,21 +522,6 @@ class AppPage extends StatelessWidget {
                 children: children,
               ),
             ),
-            if (bottom != null)
-              Container(
-                width: double.infinity,
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  14,
-                  20,
-                  16 + MediaQuery.paddingOf(context).bottom,
-                ),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-                ),
-                child: bottom,
-              ),
           ],
         ),
       ),
@@ -586,9 +611,12 @@ void replaceWith(BuildContext context, Widget page) =>
     Navigator.of(context)
         .pushReplacement(MaterialPageRoute<void>(builder: (_) => page));
 
-void say(BuildContext context, String text) => ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text)));
+void say(BuildContext context, String text, {SnackBarAction? action}) =>
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(text), action: action, persist: false),
+      );
 
 Future<bool> confirm(
   BuildContext context,

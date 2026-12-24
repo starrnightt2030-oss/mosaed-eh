@@ -11,6 +11,7 @@ import 'package:mosaed_eh/data/models.dart';
 import 'package:mosaed_eh/data/repo.dart';
 import 'package:mosaed_eh/phone/extractor.dart';
 import 'package:mosaed_eh/services/ocr.dart';
+import 'package:mosaed_eh/services/phonebook.dart';
 import 'package:mosaed_eh/services/sender.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -50,6 +51,35 @@ class _Sender implements MessageSender {
   @override
   Future<void> shareImage(WhatsAppApp app, String path) async =>
       log.add('image');
+}
+
+class _PhoneBook implements PhoneBook {
+  /// The user already has this one, under their own name.
+  final own = {'+201005550142'};
+  final saved = <String, String>{};
+  var answer = ContactsAccess.denied;
+  @override
+  Future<ContactsAccess> access() async => answer;
+  @override
+  Future<bool> allowed() async => answer == ContactsAccess.granted;
+  @override
+  Future<void> openSettings() async {}
+  @override
+  Future<Set<String>> save(Map<String, String> names) async {
+    final had = names.keys.where(own.contains).toSet();
+    saved.addAll({
+      for (final e in names.entries)
+        if (!had.contains(e.key)) e.key: e.value,
+    });
+    return had;
+  }
+
+  @override
+  Future<void> remove(Map<String, String> names) async =>
+      saved.removeWhere((phone, name) => names[phone] == name);
+  @override
+  Future<Set<String>> gone(Map<String, String> names) async =>
+      names.keys.where((p) => saved[p] != names[p]).toSet();
 }
 
 /// With SHOTS set to a folder, saves a picture of each screen there.
@@ -113,6 +143,13 @@ void main() {
           family,
         )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
       }
+      final emoji = File('/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf');
+      if (_shots != null && emoji.existsSync()) {
+        await (FontLoader('Emoji')..addFont(
+              Future.value(ByteData.sublistView(emoji.readAsBytesSync())),
+            ))
+            .load();
+      }
       dir = await Directory.systemTemp.createTemp('mosaed');
       repo = await Repo.open(
         databaseFactoryFfiNoIsolate,
@@ -122,6 +159,8 @@ void main() {
     });
     sender = wa;
     reader = _Reader();
+    final book = _PhoneBook();
+    phoneBook = book;
     ImagePickerPlatform.instance = _Picker(
       File('assets/images/logo.png').absolute.path,
     );
@@ -167,6 +206,26 @@ void main() {
     await shot('08-menu');
     await tapText('لا تراسلني: استبعده من كل الحملات');
     await tapText('ابدأ حملة جديدة');
+
+    // Contacts come first: a refusal, then an automatic name for each.
+    expect(find.text('🌟 مشتركين فبراير 001'), findsOneWidget);
+    await tapText('سجّل رقمين على موبايلك');
+    expect(book.saved, isEmpty);
+    book.answer = ContactsAccess.granted;
+    await tapText('💚');
+    await tester.enterText(find.byType(TextField), 'عميل');
+    await settle();
+    await shot('21-alias');
+    await tapText('سجّل رقمين على موبايلك');
+    expect(book.saved, {'+971505550118': '💚 عميل 002'});
+    expect(find.text('عندك من قبل باسمه'), findsOneWidget);
+    await shot('22-saved');
+    await tap(find.byTooltip('امسحه من جهات الاتصال'));
+    expect(book.saved, isEmpty);
+    await shot('23-removed');
+    await tapText('رجّع');
+    expect(book.saved, {'+971505550118': '💚 عميل 002'});
+    await tapText('كمّل للحملة');
     await tapText('مواعيد الشهر');
     await shot('09-compose');
     await tapText('ابدأ الحملة لـ رقمين');
@@ -185,6 +244,7 @@ void main() {
       startsWith('business +97150'),
       reason: 'later goes to the end',
     );
+    expect(find.text('💚 عميل 002'), findsOneWidget);
     await tapText('وصلت');
     await shot('12-progress');
     await tap(find.bySemanticsLabel('رجوع'));
@@ -213,6 +273,14 @@ void main() {
     await settle();
     await tap(find.bySemanticsLabel('الإعدادات'));
     await shot('20-settings');
+    await tapText('1');
+    expect(find.text('💚 عميل 002'), findsOneWidget);
+    // Removed in the phone itself: the app stops counting it.
+    book.saved.clear();
+    await tap(find.bySemanticsLabel('رجوع'));
+    await tapText('1');
+    expect(find.text('مفيش أرقام متسجلة'), findsOneWidget);
+    await tap(find.bySemanticsLabel('رجوع'));
 
     final s = (await tester.runAsync(repo.summaries))!.single;
     expect((s.total, s.delivered, s.sent, s.campaign.done), (2, 1, 1, true));

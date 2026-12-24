@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 import 'app.dart';
 import 'data/repo.dart';
 import 'services/ocr.dart';
+import 'services/phonebook.dart';
 import 'services/sender.dart';
 
 Future<void> main() async {
@@ -21,5 +22,7 @@ Future<void> main() async {
   );
   sender = ManualWhatsAppSender();
   reader = MlKitReader();
+  phoneBook = AndroidPhoneBook();
+  await loadFx();
   runApp(MosaedApp(started: await repo.setting('started') != null));
 }

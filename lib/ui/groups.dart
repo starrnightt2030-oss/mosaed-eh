@@ -8,6 +8,7 @@ import '../phone/extractor.dart';
 import '../services/files.dart';
 import 'compose.dart';
 import 'extract.dart';
+import 'contacts.dart';
 import 'format.dart';
 import 'send.dart';
 import 'theme.dart';
@@ -118,7 +119,12 @@ class GroupPage extends StatelessWidget {
             : BigButton(
                 'ابدأ حملة جديدة',
                 contacts.any((c) => !c.blocked)
-                    ? () => go(context, ComposePage(g.id))
+                    ? () => go(
+                        context,
+                        contacts.any((c) => !c.blocked && !c.inPhone)
+                            ? SaveContactsPage(g.id, thenCampaign: true)
+                            : ComposePage(g.id),
+                      )
                     : null,
                 icon: 'flag',
               ),
@@ -140,6 +146,8 @@ class GroupPage extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          if (contacts.isNotEmpty) _phonebook(context, g, contacts),
           const SizedBox(height: 14),
           if (contacts.isEmpty)
             const Empty('الجروب فاضي', 'ضيف أرقام من صورة أو اكتبها بإيدك.')
@@ -182,6 +190,47 @@ class GroupPage extends StatelessWidget {
     ),
   );
 
+  Widget _phonebook(BuildContext context, Group g, List<Contact> contacts) {
+    final able = contacts.where((c) => !c.blocked);
+    final saved = able.where((c) => c.inPhone).length;
+    return Tile(
+      onTap: () => go(context, SaveContactsPage(g.id)),
+      color: forest,
+      radius: BorderRadius.circular(22),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: forestLight,
+              borderRadius: arch(22, 12),
+            ),
+            child: ic('user', color: live),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('جهات الاتصال', style: head(18, color: Colors.white)),
+                Text(
+                  saved == 0
+                      ? 'احفظهم على موبايلك بأسماء تلقائية'
+                      : 'متسجل $saved من ${able.length}',
+                  style: body(13, color: paleGreen),
+                ),
+              ],
+            ),
+          ),
+          ic('go', size: 20, color: Colors.white, w: 2.4),
+        ],
+      ),
+    );
+  }
+
   Widget _contact(BuildContext context, Contact c) => Row(
     children: [
       Expanded(
@@ -191,7 +240,10 @@ class GroupPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Phone(c.phone),
-              Text(countryName(c.iso), style: body(13, color: muted)),
+              Text(
+                c.savedAs ?? countryName(c.iso),
+                style: body(13, color: muted),
+              ),
             ],
           ),
         ),

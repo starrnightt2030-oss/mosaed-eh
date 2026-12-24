@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../phone/countries.dart';
+import '../services/fx.dart';
 import '../services/sender.dart';
 import 'compose.dart';
+import 'effects.dart';
 import 'format.dart';
 import 'theme.dart';
 
@@ -117,8 +119,18 @@ class _SendPageState extends State<SendPage> {
     }
   });
 
-  Future<void> _mark(Recipient r, SendStatus s) =>
-      _guard(() => repo.setStatus(r.id, s));
+  Future<void> _mark(Recipient r, SendStatus s) => _guard(() async {
+    switch (s) {
+      case SendStatus.delivered:
+        fx.play(Sound.delivered);
+      case SendStatus.sent:
+        fx.play(Sound.sent);
+      case SendStatus.failed:
+        fx.play(Sound.failed);
+      case _:
+    }
+    await repo.setStatus(r.id, s);
+  });
 
   Future<void> _finish(CampaignSummary s) async {
     if (s.left > 0 &&
@@ -132,7 +144,10 @@ class _SendPageState extends State<SendPage> {
       return;
     }
     await repo.finishCampaign(widget.campaignId);
-    if (mounted) replaceWith(context, DonePage(widget.campaignId));
+    fx.play(Sound.done);
+    if (mounted) {
+      replaceWith(context, DonePage(widget.campaignId, celebrate: true));
+    }
   }
 
   @override
@@ -190,7 +205,13 @@ class _SendPageState extends State<SendPage> {
               const SizedBox(height: 8),
               Bar(s.progress, height: 12),
               const SizedBox(height: 14),
-              r == null ? _allDone() : _current(c, r),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                child: KeyedSubtree(
+                  key: ValueKey(r?.id),
+                  child: r == null ? _allDone() : _current(c, r),
+                ),
+              ),
               const SizedBox(height: 14),
               Tile(
                 onTap: () => go(context, RecipientsPage(widget.campaignId)),
@@ -274,7 +295,12 @@ class _SendPageState extends State<SendPage> {
   ]);
 
   Widget _current(Campaign c, Recipient r) => _panel([
-    Text(countryName(r.iso), style: body(14, color: paleGreen)),
+    Text(
+      r.savedAs ?? countryName(r.iso),
+      style: r.savedAs == null
+          ? body(14, color: paleGreen)
+          : body(16, color: amber, weight: 600),
+    ),
     FittedBox(
       child: Phone(r.phone, style: head(29, color: Colors.white, weight: 800)),
     ),
@@ -452,7 +478,10 @@ class _RecipientsPageState extends State<RecipientsPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Phone(r.phone),
-                        Text(countryName(r.iso), style: body(13, color: muted)),
+                        Text(
+                          r.savedAs ?? countryName(r.iso),
+                          style: body(13, color: muted),
+                        ),
                       ],
                     ),
                   ),
@@ -472,8 +501,9 @@ class _RecipientsPageState extends State<RecipientsPage> {
 }
 
 class DonePage extends StatelessWidget {
-  const DonePage(this.campaignId, {super.key});
+  const DonePage(this.campaignId, {super.key, this.celebrate = false});
   final int campaignId;
+  final bool celebrate;
 
   @override
   Widget build(BuildContext context) => Live<CampaignSummary?>(
@@ -483,162 +513,169 @@ class DonePage extends StatelessWidget {
       final c = s.campaign;
       return DarkTop(
         child: Scaffold(
-          body: Column(
-            children: [
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  children: [
-                    Container(
-                      height: 340 + MediaQuery.paddingOf(context).top,
-                      padding: EdgeInsets.only(
-                        top: MediaQuery.paddingOf(context).top + 30,
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      decoration: const BoxDecoration(
-                        color: forest,
-                        borderRadius: BorderRadius.vertical(
-                          bottom: Radius.circular(195),
+          body: Confetti(
+            on: celebrate,
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      Container(
+                        height: 340 + MediaQuery.paddingOf(context).top,
+                        padding: EdgeInsets.only(
+                          top: MediaQuery.paddingOf(context).top + 30,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        decoration: const BoxDecoration(
+                          color: forest,
+                          borderRadius: BorderRadius.vertical(
+                            bottom: Radius.circular(195),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Text.rich(
+                              TextSpan(
+                                text: 'الحملة ',
+                                children: [
+                                  TextSpan(
+                                    text: 'تمت',
+                                    style: head(38, color: amber, weight: 800),
+                                  ),
+                                ],
+                              ),
+                              style: head(
+                                38,
+                                color: Colors.white,
+                                weight: 800,
+                                height: 1.25,
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 40,
+                              ),
+                              child: Text(
+                                'جروب ${s.groupName}، ${shortDate(c.finishedAt ?? c.createdAt)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: body(16, color: paleGreen),
+                              ),
+                            ),
+                            const Spacer(),
+                            Image.asset(
+                              'assets/images/robot.png',
+                              width: 200,
+                              height: 207,
+                              excludeFromSemantics: true,
+                            ),
+                          ],
                         ),
                       ),
-                      child: Column(
-                        children: [
-                          Text.rich(
-                            TextSpan(
-                              text: 'الحملة ',
-                              children: [
-                                TextSpan(
-                                  text: 'تمت',
-                                  style: head(38, color: amber, weight: 800),
-                                ),
-                              ],
-                            ),
-                            style: head(
-                              38,
-                              color: Colors.white,
-                              weight: 800,
-                              height: 1.25,
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 40),
-                            child: Text(
-                              'جروب ${s.groupName}، ${shortDate(c.finishedAt ?? c.createdAt)}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: body(16, color: paleGreen),
-                            ),
-                          ),
-                          const Spacer(),
-                          Image.asset(
-                            'assets/images/robot.png',
-                            width: 200,
-                            height: 207,
-                            excludeFromSemantics: true,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Stat(
-                                  s.delivered,
-                                  'وصلت',
-                                  color: green,
-                                  textColor: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(child: Stat(s.sent, 'اتبعتت')),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Stat(
-                                  s.failed,
-                                  'فشلت',
-                                  color: rose,
-                                  textColor: roseInk,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            '${s.left > 0 ? '${numbers(s.left)} ما اتبعتلهمش. ' : ''}'
-                            'الأرقام دي حسب اللي إنت علّمته بنفسك أثناء الإرسال.',
-                            textAlign: TextAlign.center,
-                            style: body(14, color: muted),
-                          ),
-                          const SizedBox(height: 14),
-                          Tile(
-                            onTap: () => go(
-                              context,
-                              RecipientsPage(
-                                campaignId,
-                                filter: s.sent > 0 ? SendStatus.sent : null,
-                              ),
-                            ),
-                            radius: BorderRadius.circular(20),
-                            padding: const EdgeInsets.all(18),
-                            child: Row(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+                        child: Column(
+                          children: [
+                            Row(
                               children: [
                                 Expanded(
-                                  child: Text(
-                                    s.sent > 0
-                                        ? 'راجع اللي اتبعتت ولسه ما وصلتش (${s.sent})'
-                                        : 'شوف كل الأرقام',
-                                    style: body(15, weight: 600),
+                                  child: Stat(
+                                    s.delivered,
+                                    'وصلت',
+                                    color: green,
+                                    textColor: Colors.white,
                                   ),
                                 ),
-                                ic('go', size: 22, color: green, w: 2.4),
+                                const SizedBox(width: 10),
+                                Expanded(child: Stat(s.sent, 'اتبعتت')),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Stat(
+                                    s.failed,
+                                    'فشلت',
+                                    color: rose,
+                                    textColor: roseInk,
+                                  ),
+                                ),
                               ],
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 14),
+                            Text(
+                              '${s.left > 0 ? '${numbers(s.left)} ما اتبعتلهمش. ' : ''}'
+                              'الأرقام دي حسب اللي إنت علّمته بنفسك أثناء الإرسال.',
+                              textAlign: TextAlign.center,
+                              style: body(14, color: muted),
+                            ),
+                            const SizedBox(height: 14),
+                            Tile(
+                              onTap: () => go(
+                                context,
+                                RecipientsPage(
+                                  campaignId,
+                                  filter: s.sent > 0 ? SendStatus.sent : null,
+                                ),
+                              ),
+                              radius: BorderRadius.circular(20),
+                              padding: const EdgeInsets.all(18),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      s.sent > 0
+                                          ? 'راجع اللي اتبعتت ولسه ما وصلتش (${s.sent})'
+                                          : 'شوف كل الأرقام',
+                                      style: body(15, weight: 600),
+                                    ),
+                                  ),
+                                  ic('go', size: 22, color: green, w: 2.4),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    14,
+                    20,
+                    8 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(28),
                     ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  14,
-                  20,
-                  8 + MediaQuery.paddingOf(context).bottom,
-                ),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-                ),
-                child: Column(
-                  children: [
-                    BigButton('ابدأ حملة جديدة', () async {
-                      final g = await repo.group(c.groupId);
-                      if (!context.mounted) return;
-                      replaceWith(
-                        context,
-                        g?.activeCampaign != null
-                            ? SendPage(g!.activeCampaign!)
-                            : ComposePage(c.groupId),
-                      );
-                    }, icon: 'flag'),
-                    TextButton(
-                      onPressed: () =>
-                          Navigator.of(context).popUntil((r) => r.isFirst),
-                      child: Text(
-                        'ارجع للرئيسية',
-                        style: body(16, weight: 600),
+                  ),
+                  child: Column(
+                    children: [
+                      BigButton('ابدأ حملة جديدة', () async {
+                        final g = await repo.group(c.groupId);
+                        if (!context.mounted) return;
+                        replaceWith(
+                          context,
+                          g?.activeCampaign != null
+                              ? SendPage(g!.activeCampaign!)
+                              : ComposePage(c.groupId),
+                        );
+                      }, icon: 'flag'),
+                      TextButton(
+                        onPressed: () =>
+                            Navigator.of(context).popUntil((r) => r.isFirst),
+                        child: Text(
+                          'ارجع للرئيسية',
+                          style: body(16, weight: 600),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );

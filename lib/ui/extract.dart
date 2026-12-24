@@ -7,6 +7,8 @@ import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../phone/extractor.dart';
+import '../services/fx.dart';
+import 'effects.dart';
 import 'format.dart';
 import 'review.dart';
 import 'theme.dart';
@@ -58,6 +60,7 @@ class _ExtractPageState extends State<ExtractPage> {
       _busy = true;
       _read = 0;
     });
+    fx.play(Sound.scan);
     final country = await defaultCountry();
     final found = <ReviewItem>[];
     final failed = <int>[];
@@ -85,6 +88,7 @@ class _ExtractPageState extends State<ExtractPage> {
     if (failed.isNotEmpty) {
       say(context, 'مقدرتش أقرا الصورة رقم ${failed.join(' و')}');
     }
+    fx.play(found.isEmpty ? Sound.failed : Sound.found);
     if (found.isEmpty) {
       if (failed.isEmpty) {
         say(context, 'ملقتش أرقام في الصور. جرّب صورة أوضح');
@@ -147,7 +151,7 @@ class _ExtractPageState extends State<ExtractPage> {
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
             childAspectRatio: .66,
-            children: [for (final p in _images) _thumb(p)],
+            children: [for (final (i, p) in _images.indexed) _thumb(i, p)],
           ),
           const SizedBox(height: 10),
         ],
@@ -190,7 +194,7 @@ class _ExtractPageState extends State<ExtractPage> {
     ),
   );
 
-  Widget _thumb(String path) => ClipRRect(
+  Widget _thumb(int index, String path) => ClipRRect(
     borderRadius: arch(40, 18),
     child: Stack(
       fit: StackFit.expand,
@@ -205,30 +209,37 @@ class _ExtractPageState extends State<ExtractPage> {
             errorBuilder: (_, _, _) => Center(child: ic('img', color: muted)),
           ),
         ),
-        Align(
-          alignment: Alignment.bottomLeft,
-          child: Semantics(
-            button: true,
-            label: 'شيل الصورة',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _busy ? null : () => setState(() => _images.remove(path)),
-              child: Padding(
-                padding: const EdgeInsets.all(9),
-                child: Container(
-                  width: 30,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: ink,
-                    shape: BoxShape.circle,
+        if (_busy && index == _read) const ScanBeam(),
+        if (_busy && index < _read)
+          ColoredBox(
+            color: forest.withValues(alpha: .55),
+            child: Center(child: ic('check', size: 40, color: live, w: 2.6)),
+          ),
+        if (!_busy)
+          Align(
+            alignment: Alignment.bottomLeft,
+            child: Semantics(
+              button: true,
+              label: 'شيل الصورة',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _images.remove(path)),
+                child: Padding(
+                  padding: const EdgeInsets.all(9),
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      color: ink,
+                      shape: BoxShape.circle,
+                    ),
+                    child: ic('x', size: 16, color: Colors.white, w: 2.6),
                   ),
-                  child: ic('x', size: 16, color: Colors.white, w: 2.6),
                 ),
               ),
             ),
           ),
-        ),
       ],
     ),
   );

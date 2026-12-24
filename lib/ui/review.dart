@@ -8,6 +8,7 @@ import '../app.dart';
 import '../phone/countries.dart';
 import '../phone/extractor.dart';
 import 'extract.dart';
+import '../services/fx.dart';
 import 'format.dart';
 import 'groups.dart';
 import 'theme.dart';
@@ -88,6 +89,7 @@ class _ReviewPageState extends State<ReviewPage> {
     setState(() => _saving = true);
     final id = widget.groupId ?? await repo.addGroup(widget.groupName);
     await repo.addContacts(id, _valid);
+    fx.play(Sound.saved);
     if (mounted) replaceWith(context, GroupPage(id));
   }
 

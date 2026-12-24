@@ -23,11 +23,19 @@ class Contact {
     : id = r['id'] as int,
       phone = r['phone'] as String,
       iso = r['iso'] as String?,
-      blocked = (r['blocked'] as int? ?? 0) == 1;
+      blocked = (r['blocked'] as int? ?? 0) == 1,
+      savedAs = r['saved_as'] as String?,
+      inPhone = r['in_phone'] == 1;
   final int id;
   final String phone;
   final String? iso;
   final bool blocked;
+
+  /// The name this app gave it in the phone's contacts.
+  final String? savedAs;
+
+  /// Also true for one that the user had saved before.
+  final bool inPhone;
 }
 
 class Template {
@@ -101,12 +109,14 @@ class Recipient {
       iso = r['iso'] as String?,
       status = SendStatus.values.byName(r['status'] as String),
       updatedAt = r['updated_at'] as int?,
+      savedAs = r['saved_as'] as String?,
       blocked = (r['blocked'] as int? ?? 0) == 1;
   final int id;
   final String phone;
   final String? iso;
   final SendStatus status;
   final int? updatedAt;
+  final String? savedAs;
   bool get waiting =>
       status == SendStatus.pending || status == SendStatus.opened;
   final bool blocked;
