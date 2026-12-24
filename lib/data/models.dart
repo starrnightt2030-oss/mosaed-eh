@@ -4,12 +4,18 @@ class Group {
         name = r['name'] as String,
         contacts = (r['contacts'] as int?) ?? 0,
         activeCampaign = r['active_id'] as int?,
-        doneCampaigns = (r['done_count'] as int?) ?? 0;
+        doneCampaigns = (r['done_count'] as int?) ?? 0,
+        activeLeft = (r['active_left'] as int?) ?? 0,
+        lastDone = r['last_done'] == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(r['last_done'] as int);
   final int id;
   final String name;
   final int contacts;
   final int? activeCampaign;
   final int doneCampaigns;
+  final int activeLeft;
+  final DateTime? lastDone;
 }
 
 class Contact {
@@ -55,14 +61,34 @@ class Campaign {
   bool get done => finishedAt != null;
 }
 
+/// A campaign with its group's name and its counts.
+class CampaignSummary {
+  CampaignSummary.fromRow(Map<String, Object?> r)
+      : campaign = Campaign.fromRow(r),
+        groupName = r['group_name'] as String,
+        total = r['total'] as int,
+        sent = r['sent'] as int,
+        delivered = r['delivered'] as int,
+        failed = r['failed'] as int;
+  final Campaign campaign;
+  final String groupName;
+  final int total;
+  final int sent;
+  final int delivered;
+  final int failed;
+  int get handled => sent + delivered + failed;
+  int get left => total - handled;
+  double get progress => total == 0 ? 0 : handled / total;
+}
+
 /// The app opens the chat; the user presses send and says what happened.
 /// No status here comes from WhatsApp itself.
 enum SendStatus {
-  pending('لم يُرسل'),
+  pending('لسه'),
   opened('المحادثة اتفتحت'),
   sent('اتبعتت'),
-  delivered('وصلت ✓✓'),
-  failed('فشل');
+  delivered('وصلت'),
+  failed('فشلت');
 
   const SendStatus(this.label);
   final String label;
@@ -74,10 +100,14 @@ class Recipient {
         phone = r['phone'] as String,
         iso = r['iso'] as String?,
         status = SendStatus.values.byName(r['status'] as String),
+        updatedAt = r['updated_at'] as int?,
         blocked = (r['blocked'] as int? ?? 0) == 1;
   final int id;
   final String phone;
   final String? iso;
   final SendStatus status;
+  final int? updatedAt;
+  bool get waiting =>
+      status == SendStatus.pending || status == SendStatus.opened;
   final bool blocked;
 }

@@ -42,6 +42,10 @@ class Repo extends ChangeNotifier {
     'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
   ];
 
+  /// Still to be handled. Numbers blocked before their turn no longer count.
+  static const _waiting = "r.status IN ('pending', 'opened') "
+      'AND r.phone NOT IN (SELECT phone FROM blocklist)';
+
   static int get _now => DateTime.now().millisecondsSinceEpoch;
 
   // Groups
@@ -50,7 +54,10 @@ class Repo extends ChangeNotifier {
         for (final r in await db.rawQuery('''
 SELECT g.*, (SELECT COUNT(*) FROM contacts c WHERE c.group_id = g.id) contacts,
   (SELECT id FROM campaigns a WHERE a.group_id = g.id AND a.finished_at IS NULL) active_id,
-  (SELECT COUNT(*) FROM campaigns d WHERE d.group_id = g.id AND d.finished_at IS NOT NULL) done_count
+  (SELECT COUNT(*) FROM campaigns d WHERE d.group_id = g.id AND d.finished_at IS NOT NULL) done_count,
+  (SELECT MAX(finished_at) FROM campaigns l WHERE l.group_id = g.id) last_done,
+  (SELECT COUNT(*) FROM recipients r JOIN campaigns k ON k.id = r.campaign_id
+    WHERE k.group_id = g.id AND k.finished_at IS NULL AND $_waiting) active_left
 FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
           Group.fromRow(r)
       ];
@@ -182,6 +189,23 @@ FROM groups g ORDER BY g.created_at DESC, g.id DESC'''))
             where: 'group_id = ?', whereArgs: [groupId], orderBy: 'id DESC'))
           Campaign.fromRow(r)
       ];
+
+  /// Every campaign, running ones first, then the latest.
+  Future<List<CampaignSummary>> summaries() async => [
+        for (final r in await db.rawQuery('''
+SELECT c.*, g.name group_name,
+  COALESCE(SUM(r.status = 'sent'), 0) sent,
+  COALESCE(SUM(r.status = 'delivered'), 0) delivered,
+  COALESCE(SUM(r.status = 'failed'), 0) failed,
+  COALESCE(SUM(r.status IN ('sent', 'delivered', 'failed') OR ($_waiting)), 0) total
+FROM campaigns c JOIN groups g ON g.id = c.group_id
+  LEFT JOIN recipients r ON r.campaign_id = c.id
+GROUP BY c.id ORDER BY c.finished_at IS NOT NULL, c.id DESC'''))
+          CampaignSummary.fromRow(r)
+      ];
+
+  Future<CampaignSummary?> summary(int id) async =>
+      (await summaries()).where((s) => s.campaign.id == id).firstOrNull;
 
   Future<List<Recipient>> recipients(int campaignId) async => [
         for (final r in await db.rawQuery(
