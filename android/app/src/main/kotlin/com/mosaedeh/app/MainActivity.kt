@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.net.Uri
+import android.provider.ContactsContract
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -70,7 +71,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun setUpContacts(engine: FlutterEngine) {
-        val book = PhoneBook(contentResolver)
+        val book = PhoneBook(this)
         MethodChannel(engine.dartExecutor.binaryMessenger, "mosaed/contacts")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -83,12 +84,16 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "allowed" -> result.success(hasContacts())
-                    "save", "remove", "gone" -> {
-                        val items = call.arguments<List<Map<String, Any?>>>()!!
+                    "open" -> openContacts(book, call.argument<String>("phone"), result)
+                    "places", "save", "remove", "gone" -> {
+                        val items = call.argument<List<Map<String, Any?>>>("items")!!
+                        val place = call.argument<String>("type")
+                            ?.let { PhoneBook.Place(it, call.argument<String>("name").orEmpty()) }
                         thread {
                             val answer = runCatching {
                                 when (call.method) {
-                                    "save" -> book.save(items)
+                                    "places" -> book.places(items, place)
+                                    "save" -> book.save(items, place, call.argument<Boolean>("move") == true)
                                     "remove" -> book.remove(items)
                                     else -> book.gone(items)
                                 }
@@ -101,6 +106,18 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /** Shows one contact, or the whole list, in the phone's own contacts app. */
+    private fun openContacts(book: PhoneBook, phone: String?, result: MethodChannel.Result) {
+        val uri = if (phone == null) ContactsContract.Contacts.CONTENT_URI else book.page(phone)
+        if (uri == null) return result.success(false)
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            result.success(true)
+        } catch (e: ActivityNotFoundException) {
+            result.success(false)
+        }
     }
 
     private val contactsPermissions =

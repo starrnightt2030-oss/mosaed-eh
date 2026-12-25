@@ -64,14 +64,47 @@ class _PhoneBook implements PhoneBook {
   Future<bool> allowed() async => answer == ContactsAccess.granted;
   @override
   Future<void> openSettings() async {}
+  static const google = ContactPlace('com.google', 'me@example.com', 40);
+
+  /// Where each one is, and whether the phone lists new ones at all.
+  final at = <String, ContactPlace>{};
+  var works = true;
+  final opened = <String?>[];
   @override
-  Future<Set<String>> save(Map<String, String> names) async {
+  Future<bool> open([String? phone]) async {
+    opened.add(phone);
+    return true;
+  }
+
+  @override
+  Future<({List<ContactPlace> places, Set<String> elsewhere})> places(
+    Map<String, String> names,
+    ContactPlace? chosen,
+  ) async => (
+    places: const [google, ContactPlace.phone],
+    elsewhere: names.keys.where((p) => at[p] != (chosen ?? google)).toSet(),
+  );
+  @override
+  Future<SaveResult> save(
+    Map<String, String> names, {
+    ContactPlace? to,
+    bool move = false,
+  }) async {
     final had = names.keys.where(own.contains).toSet();
-    saved.addAll({
-      for (final e in names.entries)
-        if (!had.contains(e.key)) e.key: e.value,
-    });
-    return had;
+    final place = to ?? google;
+    if (!works) {
+      return (
+        own: had,
+        failed: names.keys.toSet().difference(had),
+        place: place,
+      );
+    }
+    for (final e in names.entries) {
+      if (had.contains(e.key)) continue;
+      saved[e.key] = e.value;
+      at[e.key] = place;
+    }
+    return (own: had, failed: <String>{}, place: place);
   }
 
   @override
@@ -212,20 +245,46 @@ void main() {
     await tapText('سجّل رقمين على موبايلك');
     expect(book.saved, isEmpty);
     book.answer = ContactsAccess.granted;
+    // The phone took them but does not show them, so nothing is claimed.
+    book.works = false;
+    await tapText('سجّل رقمين على موبايلك');
+    expect(find.textContaining('ما ظهروش'), findsOneWidget);
+    expect(find.text('سجّل رقم واحد على موبايلك'), findsOneWidget);
+    book.works = true;
     await tapText('💚');
     await tester.enterText(find.byType(TextField), 'عميل');
     await settle();
     await shot('21-alias');
-    await tapText('سجّل رقمين على موبايلك');
-    expect(book.saved, {'+971505550118': '💚 عميل 002'});
+    await tapText('سجّل رقم واحد على موبايلك');
+    expect(book.saved, {'+971505550118': '💚 عميل 001'});
+    expect(find.textContaining('مكان الحفظ'), findsOneWidget);
     expect(find.text('عندك من قبل باسمه'), findsOneWidget);
     await shot('22-saved');
     await tap(find.byTooltip('امسحه من جهات الاتصال'));
     expect(book.saved, isEmpty);
     await shot('23-removed');
     await tapText('رجّع');
-    expect(book.saved, {'+971505550118': '💚 عميل 002'});
-    await tapText('كمّل للحملة');
+    expect(book.saved, {'+971505550118': '💚 عميل 001'});
+    await tapText('💚 عميل 001');
+    expect(book.opened, ['+971505550118']);
+
+    // Saved by version 1.1 where the contacts app does not show it.
+    expect(find.textContaining('ممكن ما يكونوش ظاهرين'), findsNothing);
+    book.at['+971505550118'] = ContactPlace.phone;
+    await tap(find.bySemanticsLabel('رجوع'));
+    await tapText('جهات الاتصال');
+    expect(find.textContaining('ممكن ما يكونوش ظاهرين'), findsOneWidget);
+    await shot('24-elsewhere');
+    await tapText('انقلهم عشان يظهروا');
+    expect(book.at['+971505550118'], _PhoneBook.google);
+    expect(find.textContaining('ممكن ما يكونوش ظاهرين'), findsNothing);
+    await shot('25-moved');
+    await tapText('غيّره');
+    await tapText('ذاكرة الموبايل');
+    expect(book.at['+971505550118'], ContactPlace.phone);
+    expect(find.textContaining('ممكن ما يكونوش ظاهرين'), findsNothing);
+    await tap(find.bySemanticsLabel('رجوع'));
+    await tapText('ابدأ حملة جديدة');
     await tapText('مواعيد الشهر');
     await shot('09-compose');
     await tapText('ابدأ الحملة لـ رقمين');
@@ -244,7 +303,7 @@ void main() {
       startsWith('business +97150'),
       reason: 'later goes to the end',
     );
-    expect(find.text('💚 عميل 002'), findsOneWidget);
+    expect(find.text('💚 عميل 001'), findsOneWidget);
     await tapText('وصلت');
     await shot('12-progress');
     await tap(find.bySemanticsLabel('رجوع'));
@@ -274,7 +333,7 @@ void main() {
     await tap(find.bySemanticsLabel('الإعدادات'));
     await shot('20-settings');
     await tapText('1');
-    expect(find.text('💚 عميل 002'), findsOneWidget);
+    expect(find.text('💚 عميل 001'), findsOneWidget);
     // Removed in the phone itself: the app stops counting it.
     book.saved.clear();
     await tap(find.bySemanticsLabel('رجوع'));

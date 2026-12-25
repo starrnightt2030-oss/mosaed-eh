@@ -61,19 +61,184 @@ Future<void> _remove(BuildContext context, Map<String, String> names) async {
     action: SnackBarAction(
       label: 'رجّع',
       textColor: amber,
-      onPressed: () => _put(names),
+      onPressed: () async {
+        try {
+          final r = await _put(names);
+          if (r.failed.isNotEmpty && context.mounted) {
+            _sayFailed(context, r.failed.length);
+          }
+        } on PlatformException {
+          if (context.mounted) say(context, 'مقدرتش أرجّعهم، جرّب تاني');
+        }
+      },
     ),
   );
 }
 
-/// Returns how many the user already had.
-Future<int> _put(Map<String, String> names) async {
-  final own = await phoneBook.save(names);
+Future<SaveResult> _put(Map<String, String> names, {bool move = false}) async {
+  final r = await phoneBook.save(names, to: await _chosenPlace(), move: move);
   await repo.addToPhonebook({
-    for (final e in names.entries) e.key: own.contains(e.key) ? null : e.value,
+    for (final e in names.entries)
+      if (!r.failed.contains(e.key))
+        e.key: r.own.contains(e.key) ? null : e.value,
   });
-  fx.play(Sound.saved);
-  return own.length;
+  fx.play(r.failed.length == names.length ? Sound.failed : Sound.saved);
+  return r;
+}
+
+/// The place that the user picked, or null to use the best one.
+Future<ContactPlace?> _chosenPlace() async {
+  final s = await repo.setting('contact_place');
+  if (s == null) return null;
+  final [type as String, name as String] = jsonDecode(s) as List;
+  return ContactPlace(type, name);
+}
+
+Future<void> _open(BuildContext context, [String? phone]) async {
+  final opened = await phoneBook.open(phone);
+  if (!opened && context.mounted) {
+    say(context, 'مش لاقيه في جهات الاتصال، جرّب تسجّله تاني');
+  }
+}
+
+void _sayFailed(BuildContext context, int n) => say(
+  context,
+  '${numbers(n)} ما ظهروش في جهات الاتصال. غيّر مكان الحفظ وجرّب تاني',
+);
+
+/// Says where contacts are kept, lets the user change it, and moves over the
+/// ones that were saved somewhere else.
+class _PlaceCard extends StatelessWidget {
+  const _PlaceCard(this.saved);
+
+  /// What this app has saved, out of those on this page.
+  final Future<Map<String, String>> Function() saved;
+
+  @override
+  Widget build(BuildContext context) =>
+      Live<
+        ({
+          ContactPlace place,
+          List<ContactPlace> places,
+          Map<String, String> lost,
+        })?
+      >(
+        waiting: const SizedBox.shrink(),
+        load: () async {
+          try {
+            if (!await phoneBook.allowed()) return null;
+            final chosen = await _chosenPlace();
+            final names = await saved();
+            final r = await phoneBook.places(names, chosen);
+            return (
+              place: r.places.contains(chosen) ? chosen! : r.places.first,
+              places: r.places,
+              lost: {for (final p in r.elsewhere) p: names[p]!},
+            );
+          } on PlatformException {
+            return null;
+          }
+        },
+        builder: (context, data) {
+          if (data == null) return const SizedBox.shrink();
+          final (:place, :places, :lost) = data;
+          return Column(
+            children: [
+              if (lost.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: honey,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${numbers(lost.length)} ممكن ما يكونوش ظاهرين عندك',
+                        style: head(18, color: honeyInk),
+                      ),
+                      Text(
+                        'متسجلين في مكان غير اللي فيه باقي جهات اتصالك.',
+                        style: body(14, color: honeyInk),
+                      ),
+                      const SizedBox(height: 10),
+                      BigButton(
+                        'انقلهم عشان يظهروا',
+                        () => _move(context, lost),
+                        height: 50,
+                        size: 16,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        text: 'مكان الحفظ: ',
+                        children: [
+                          TextSpan(
+                            text: place.label,
+                            style: body(14, weight: 600),
+                          ),
+                        ],
+                      ),
+                      style: body(14, color: muted),
+                    ),
+                  ),
+                  if (places.length > 1)
+                    TextButton(
+                      onPressed: () => _pick(context, places),
+                      child: Text(
+                        'غيّره',
+                        style: body(14, weight: 600, color: green),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+            ],
+          );
+        },
+      );
+
+  Future<void> _pick(BuildContext context, List<ContactPlace> places) async {
+    final i = await pickFrom(context, 'تحفظ الأسماء فين؟', [
+      for (final p in places)
+        ('user', p.count == 0 ? p.label : '${p.label}، فيه ${p.count} اسم'),
+    ]);
+    if (i == null) return;
+    await repo.setSetting(
+      'contact_place',
+      jsonEncode([places[i].type, places[i].name]),
+    );
+    final names = await saved();
+    if (names.isNotEmpty && context.mounted) await _move(context, names);
+  }
+
+  Future<void> _move(BuildContext context, Map<String, String> lost) async {
+    try {
+      final r = await _put(lost, move: true);
+      if (!context.mounted) return;
+      if (r.failed.isNotEmpty) return _sayFailed(context, r.failed.length);
+      say(
+        context,
+        'اتنقلوا، ودلوقتي في ${r.place.label}',
+        action: SnackBarAction(
+          label: 'شوفهم',
+          textColor: amber,
+          onPressed: () => _open(context),
+        ),
+      );
+    } on PlatformException {
+      if (context.mounted) say(context, 'مقدرتش أنقلهم، جرّب تاني');
+    }
+  }
 }
 
 /// Saves a group's numbers under an automatic name, and removes any of them.
@@ -131,20 +296,26 @@ class _SaveContactsPageState extends State<SaveContactsPage> {
     setState(() => _busy = true);
     try {
       await repo.setSetting(_key, jsonEncode([_mark, _name.text.trim()]));
-      final own = await _put(
+      final r = await _put(
         await repo.aliasNames(_alias, left.map((c) => c.phone)),
       );
       _naming = false;
-      if (mounted) {
-        say(
-          context,
-          own == 0
-              ? 'اتسجلوا في جهات الاتصال'
-              : own == 1
-              ? 'فيه رقم كان عندك من قبل، فسبته باسمه'
-              : '${numbers(own)} كانوا عندك من قبل، فسبتهم بأساميهم',
-        );
-      }
+      if (!mounted) return;
+      if (r.failed.isNotEmpty) return _sayFailed(context, r.failed.length);
+      final own = r.own.length;
+      say(
+        context,
+        own == left.length
+            ? 'الأرقام دي عندك من قبل، فسبتها بأساميها'
+            : own > 0
+            ? 'اتسجلوا، ماعدا ${numbers(own)} عندك من قبل'
+            : 'اتسجلوا في ${r.place.label}',
+        action: SnackBarAction(
+          label: 'شوفهم',
+          textColor: amber,
+          onPressed: () => _open(context),
+        ),
+      );
     } on PlatformException {
       if (mounted) say(context, 'مقدرتش أحفظ في جهات الاتصال، جرّب تاني');
     } finally {
@@ -197,6 +368,12 @@ class _SaveContactsPageState extends State<SaveContactsPage> {
           // Once some are saved this keeps one height, so that the list
           // does not jump when a number is removed.
           ours.isEmpty || _naming ? _aliasCard() : _aliasRow(),
+          _PlaceCard(
+            () async => {
+              for (final c in await repo.contacts(widget.groupId))
+                if (c.savedAs != null) c.phone: c.savedAs!,
+            },
+          ),
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
@@ -343,6 +520,7 @@ class _SavedContactsPageState extends State<SavedContactsPage> {
               Empty('مفيش أرقام متسجلة', 'افتح أي جروب ودوس على جهات الاتصال.'),
             ]
           : [
+              _PlaceCard(repo.savedNames),
               Container(
                 padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
                 decoration: BoxDecoration(
@@ -387,19 +565,22 @@ class _SavedRow extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: onRemove == null
-                    ? body(13, color: muted)
-                    : body(16, weight: 600),
-              ),
-              Phone(phone, style: body(15, color: muted, weight: 500)),
-            ],
+          child: InkWell(
+            onTap: inPhone ? () => _open(context, phone) : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: onRemove == null
+                      ? body(13, color: muted)
+                      : body(16, weight: 600),
+                ),
+                Phone(phone, style: body(15, color: muted, weight: 500)),
+              ],
+            ),
           ),
         ),
         if (inPhone) ic('check', size: 20, color: green, w: 2.6),

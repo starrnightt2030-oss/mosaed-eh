@@ -561,9 +561,15 @@ class Empty extends StatelessWidget {
 
 /// Rebuilds with fresh data after every change to the stored data.
 class Live<T> extends StatefulWidget {
-  const Live({super.key, required this.load, required this.builder});
+  const Live({
+    super.key,
+    required this.load,
+    required this.builder,
+    this.waiting = const Scaffold(body: SizedBox.expand()),
+  });
   final Future<T> Function() load;
   final Widget Function(BuildContext context, T data) builder;
+  final Widget waiting;
 
   @override
   State<Live<T>> createState() => _LiveState<T>();
@@ -599,9 +605,8 @@ class _LiveState<T> extends State<Live<T>> {
   }
 
   @override
-  Widget build(BuildContext context) => _ready
-      ? widget.builder(context, _data as T)
-      : const Scaffold(body: SizedBox.expand());
+  Widget build(BuildContext context) =>
+      _ready ? widget.builder(context, _data as T) : widget.waiting;
 }
 
 void go(BuildContext context, Widget page) =>
