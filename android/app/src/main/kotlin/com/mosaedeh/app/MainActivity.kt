@@ -94,7 +94,7 @@ class MainActivity : FlutterActivity() {
                                 when (call.method) {
                                     "places" -> book.places(items, place)
                                     "save" -> book.save(items, place, call.argument<Boolean>("move") == true)
-                                    "remove" -> book.remove(items)
+                                    "remove" -> { book.remove(items); null }
                                     else -> book.gone(items)
                                 }
                             }
